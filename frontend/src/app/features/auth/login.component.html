@@ -1,0 +1,104 @@
+<div class="login-page">
+  <div class="login-card">
+    <div class="brand">
+      <div class="brand-badge">POS</div>
+      <div>
+        <h1>Enterprise POS</h1>
+        <p>Sign in to open your register or manage store</p>
+      </div>
+    </div>
+
+    <div class="mode-tabs" role="tablist">
+      <button
+        type="button"
+        [class.active]="mode() === 'password'"
+        (click)="switchMode('password')"
+      >
+        Password Login
+      </button>
+      <button
+        type="button"
+        [class.active]="mode() === 'pin'"
+        (click)="switchMode('pin')"
+      >
+        Quick PIN
+      </button>
+    </div>
+
+    @if (errorMessage()) {
+      <div class="alert-error" role="alert">{{ errorMessage() }}</div>
+    }
+
+    @if (mode() === 'password') {
+      <form [formGroup]="passwordForm" (ngSubmit)="submit()" novalidate>
+        <div class="field">
+          <label for="identifier">Username or Email</label>
+          <input
+            id="identifier"
+            type="text"
+            formControlName="identifier"
+            placeholder="admin or admin@pos.local"
+            autocomplete="username"
+          />
+        </div>
+
+        <div class="field">
+          <label for="password">Password</label>
+          <div class="password-wrap">
+            <input
+              id="password"
+              [type]="showPassword() ? 'text' : 'password'"
+              formControlName="password"
+              placeholder="Enter password"
+              autocomplete="current-password"
+            />
+            <button
+              type="button"
+              class="toggle-btn"
+              (click)="showPassword.set(!showPassword())"
+            >
+              {{ showPassword() ? 'Hide' : 'Show' }}
+            </button>
+          </div>
+        </div>
+
+        <button class="submit-btn" type="submit" [disabled]="isLoading()">
+          {{ isLoading() ? 'Signing in...' : 'Sign In' }}
+        </button>
+      </form>
+    } @else {
+      <form [formGroup]="pinForm" (ngSubmit)="submit()" novalidate>
+        <div class="field">
+          <label for="pin-identifier">Username or Email</label>
+          <input
+            id="pin-identifier"
+            type="text"
+            formControlName="identifier"
+            placeholder="cashier or admin"
+            autocomplete="username"
+          />
+        </div>
+
+        <div class="field">
+          <label for="pin">4-Digit PIN</label>
+          <input
+            id="pin"
+            type="password"
+            formControlName="pin"
+            placeholder="••••"
+            maxlength="8"
+            inputmode="numeric"
+          />
+        </div>
+
+        <button class="submit-btn" type="submit" [disabled]="isLoading()">
+          {{ isLoading() ? 'Verifying...' : 'Unlock with PIN' }}
+        </button>
+      </form>
+    }
+
+    <div class="dev-hint">
+      Default Admin: <code>admin&#64;pos.local</code> / <code>Admin&#64;123</code> (PIN: <code>1234</code>)
+    </div>
+  </div>
+</div>

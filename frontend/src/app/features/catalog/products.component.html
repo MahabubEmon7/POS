@@ -1,0 +1,213 @@
+<div class="page-header">
+  <div>
+    <h2>Products &amp; Barcodes</h2>
+    <p>Manage product catalog, pricing, stock levels, and Redis-cached barcode lookup</p>
+  </div>
+  <button type="button" class="btn-primary" (click)="openCreate()">+ Add Product</button>
+</div>
+
+<div class="toolbar">
+  <div class="filter-group">
+    <input
+      type="text"
+      [(ngModel)]="searchQuery"
+      (keyup.enter)="loadProducts()"
+      placeholder="Search by name, SKU, or barcode..."
+    />
+    <select [(ngModel)]="selectedCategoryId" (change)="loadProducts()">
+      <option value="">All Categories</option>
+      @for (cat of categories(); track cat.id) {
+        <option [value]="cat.id">{{ cat.name }}</option>
+      }
+    </select>
+    <button type="button" class="btn-secondary" (click)="loadProducts()">Search</button>
+  </div>
+
+  <div class="barcode-test">
+    <input
+      type="text"
+      [(ngModel)]="barcodeLookup"
+      (keyup.enter)="lookupByBarcode()"
+      placeholder="Scan / test barcode (Redis)"
+    />
+    <button type="button" class="btn-secondary" (click)="lookupByBarcode()">Lookup</button>
+  </div>
+</div>
+
+@if (barcodeResult(); as hit) {
+  <div class="barcode-hit">
+    <span>
+      <strong>Barcode Match:</strong> {{ hit.name }} ({{ hit.sku }}) &mdash;
+      Price: <strong>{{ hit.sellingPrice | number: '1.2-2' }}</strong> &middot;
+      Stock: <strong>{{ hit.stockQuantity }} {{ hit.unitShortName }}</strong>
+    </span>
+    <button type="button" class="clear-btn" (click)="barcodeResult.set(null)">&times;</button>
+  </div>
+}
+
+@if (errorMessage()) {
+  <div class="alert-error">{{ errorMessage() }}</div>
+}
+
+<div class="table-card">
+  <table>
+    <thead>
+      <tr>
+        <th>Product</th>
+        <th>SKU / Barcode</th>
+        <th>Category</th>
+        <th class="num">Cost</th>
+        <th class="num">Price</th>
+        <th class="num">Stock</th>
+        <th>Status</th>
+        <th class="actions">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      @if (isLoading()) {
+        <tr>
+          <td colspan="8" class="empty">Loading products...</td>
+        </tr>
+      } @else if (products().length === 0) {
+        <tr>
+          <td colspan="8" class="empty">No products found. Click "+ Add Product" to create one.</td>
+        </tr>
+      } @else {
+        @for (p of products(); track p.id) {
+          <tr>
+            <td>
+              <div class="prod-name">{{ p.name }}</div>
+              @if (p.taxRatePercent > 0) {
+                <div class="sub">VAT {{ p.taxRatePercent }}%</div>
+              }
+            </td>
+            <td>
+              <div class="mono">{{ p.sku }}</div>
+              <div class="sub mono">{{ p.primaryBarcode }}</div>
+            </td>
+            <td>{{ p.categoryName }}</td>
+            <td class="num">{{ p.costPrice | number: '1.2-2' }}</td>
+            <td class="num"><strong>{{ p.sellingPrice | number: '1.2-2' }}</strong></td>
+            <td class="num">
+              <span
+                class="stock-badge"
+                [class.low]="p.stockQuantity <= p.reorderLevel"
+              >
+                {{ p.stockQuantity }} {{ p.unitShortName }}
+              </span>
+            </td>
+            <td>
+              <span class="status-pill" [class.inactive]="!p.isActive">
+                {{ p.isActive ? 'Active' : 'Inactive' }}
+              </span>
+            </td>
+            <td class="actions">
+              <button type="button" class="btn-link" (click)="openEdit(p)">Edit</button>
+              <button type="button" class="btn-link danger" (click)="deleteProduct(p)">Delete</button>
+            </td>
+          </tr>
+        }
+      }
+    </tbody>
+  </table>
+</div>
+
+@if (showModal()) {
+  <div class="modal-backdrop" (click)="closeModal()">
+    <div class="modal" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3>{{ editingId() ? 'Edit Product' : 'New Product' }}</h3>
+        <button type="button" class="close-btn" (click)="closeModal()">&times;</button>
+      </div>
+
+      @if (modalError()) {
+        <div class="alert-error">{{ modalError() }}</div>
+      }
+
+      <form [formGroup]="form" (ngSubmit)="save()">
+        <div class="grid-2">
+          <div class="field span-2">
+            <label>Product Name *</label>
+            <input type="text" formControlName="name" placeholder="e.g. Coca-Cola 500ml" />
+          </div>
+
+          <div class="field">
+            <label>SKU *</label>
+            <input type="text" formControlName="sku" placeholder="e.g. BEV-001" />
+          </div>
+
+          <div class="field">
+            <label>Primary Barcode *</label>
+            <input type="text" formControlName="primaryBarcode" placeholder="e.g. 8901234567890" />
+          </div>
+
+          <div class="field span-2">
+            <label>Additional Barcodes (comma separated)</label>
+            <input
+              type="text"
+              formControlName="additionalBarcodesText"
+              placeholder="e.g. 8901234567891, 8901234567892"
+            />
+          </div>
+
+          <div class="field">
+            <label>Category *</label>
+            <select formControlName="categoryId">
+              @for (cat of categories(); track cat.id) {
+                <option [value]="cat.id">{{ cat.name }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="field">
+            <label>Unit *</label>
+            <select formControlName="unitId">
+              @for (u of units(); track u.id) {
+                <option [value]="u.id">{{ u.name }} ({{ u.shortName }})</option>
+              }
+            </select>
+          </div>
+
+          <div class="field">
+            <label>Cost Price</label>
+            <input type="number" step="0.01" formControlName="costPrice" />
+          </div>
+
+          <div class="field">
+            <label>Selling Price *</label>
+            <input type="number" step="0.01" formControlName="sellingPrice" />
+          </div>
+
+          <div class="field">
+            <label>VAT / Tax (%)</label>
+            <input type="number" step="0.01" formControlName="taxRatePercent" />
+          </div>
+
+          <div class="field">
+            <label>Initial Stock</label>
+            <input type="number" step="0.001" formControlName="stockQuantity" />
+          </div>
+
+          <div class="field">
+            <label>Reorder Alert Level</label>
+            <input type="number" step="0.001" formControlName="reorderLevel" />
+          </div>
+
+          <div class="field checkbox-field">
+            <label>
+              <input type="checkbox" formControlName="isActive" />
+              Active for Sale
+            </label>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" (click)="closeModal()">Cancel</button>
+          <button type="submit" class="btn-primary" [disabled]="isSaving()">
+            {{ isSaving() ? 'Saving...' : 'Save Product' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+}

@@ -1,0 +1,42 @@
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <span class="logo">POS</span>
+      <span class="name">Enterprise</span>
+    </div>
+
+    <nav class="nav">
+      <a routerLink="/dashboard" routerLinkActive="active">Dashboard</a>
+      <span class="nav-section">Catalog</span>
+      <a routerLink="/products" routerLinkActive="active">Products &amp; Barcodes</a>
+      <a routerLink="/categories" routerLinkActive="active">Categories</a>
+      <a routerLink="/units" routerLinkActive="active">Units</a>
+      <span class="nav-section">Coming Next</span>
+      <span class="nav-disabled">POS Terminal</span>
+      <span class="nav-disabled">Inventory / Purchase</span>
+      <span class="nav-disabled">Reports</span>
+    </nav>
+  </aside>
+
+  <div class="main-area">
+    <header class="topbar">
+      <div class="branch-pill">
+        {{ authService.user()?.branchName }}
+      </div>
+
+      <div class="user-controls">
+        <div class="user-meta">
+          <span class="user-name">{{ authService.user()?.fullName }}</span>
+          <span class="user-role">{{ authService.user()?.role }}</span>
+        </div>
+        <button type="button" class="logout-btn" (click)="authService.logout()">
+          Logout
+        </button>
+      </div>
+    </header>
+
+    <main class="content">
+      <router-outlet />
+    </main>
+  </div>
+</div>

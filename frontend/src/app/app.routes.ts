@@ -1,0 +1,29 @@
+import { Routes } from '@angular/router';
+import { authGuard, guestGuard } from './core/guards/auth.guard';
+import { LoginComponent } from './features/auth/login.component';
+import { CategoriesComponent } from './features/catalog/categories.component';
+import { ProductsComponent } from './features/catalog/products.component';
+import { UnitsComponent } from './features/catalog/units.component';
+import { DashboardComponent } from './features/dashboard/dashboard.component';
+import { ShellComponent } from './layout/shell.component';
+
+export const routes: Routes = [
+  {
+    path: 'login',
+    component: LoginComponent,
+    canActivate: [guestGuard],
+  },
+  {
+    path: '',
+    component: ShellComponent,
+    canActivate: [authGuard],
+    children: [
+      { path: 'dashboard', component: DashboardComponent },
+      { path: 'products', component: ProductsComponent },
+      { path: 'categories', component: CategoriesComponent },
+      { path: 'units', component: UnitsComponent },
+      { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
+    ],
+  },
+  { path: '**', redirectTo: 'dashboard' },
+];
