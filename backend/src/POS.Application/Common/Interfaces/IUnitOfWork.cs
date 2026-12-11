@@ -11,6 +11,9 @@ public interface IUnitOfWork : IDisposable
     ICategoryRepository Categories { get; }
     IUnitRepository Units { get; }
     IProductRepository Products { get; }
+    ISupplierRepository Suppliers { get; }
+    IPurchaseRepository Purchases { get; }
+    IStockLedgerRepository StockLedgers { get; }
 
     IGenericRepository<T> Repository<T>() where T : BaseEntity;
 

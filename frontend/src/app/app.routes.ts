@@ -5,6 +5,9 @@ import { CategoriesComponent } from './features/catalog/categories.component';
 import { ProductsComponent } from './features/catalog/products.component';
 import { UnitsComponent } from './features/catalog/units.component';
 import { DashboardComponent } from './features/dashboard/dashboard.component';
+import { InventoryComponent } from './features/inventory/inventory.component';
+import { PurchasesComponent } from './features/inventory/purchases.component';
+import { SuppliersComponent } from './features/inventory/suppliers.component';
 import { ShellComponent } from './layout/shell.component';
 
 export const routes: Routes = [
@@ -22,6 +25,9 @@ export const routes: Routes = [
       { path: 'products', component: ProductsComponent },
       { path: 'categories', component: CategoriesComponent },
       { path: 'units', component: UnitsComponent },
+      { path: 'suppliers', component: SuppliersComponent },
+      { path: 'purchases', component: PurchasesComponent },
+      { path: 'inventory', component: InventoryComponent },
       { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
     ],
   },

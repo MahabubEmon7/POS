@@ -20,6 +20,10 @@ public class PosDbContext : DbContext
     public DbSet<Unit> Units => Set<Unit>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductBarcode> ProductBarcodes => Set<ProductBarcode>();
+    public DbSet<Supplier> Suppliers => Set<Supplier>();
+    public DbSet<Purchase> Purchases => Set<Purchase>();
+    public DbSet<PurchaseItem> PurchaseItems => Set<PurchaseItem>();
+    public DbSet<StockLedger> StockLedgers => Set<StockLedger>();
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {

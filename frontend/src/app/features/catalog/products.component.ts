@@ -146,6 +146,7 @@ export class ProductsComponent implements OnInit {
   save(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
+      this.modalError.set('Please fill in all required fields (*).');
       return;
     }
 
