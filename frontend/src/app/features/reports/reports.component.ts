@@ -61,13 +61,14 @@ import { Part6Service } from '../../core/services/part6.service';
         </div>
 
         <div class="card">
-          <h3>Top Selling Products</h3>
+          <h3>Item Sales &amp; Remaining Stock</h3>
           <table>
             <thead>
               <tr>
                 <th>Product</th>
                 <th class="num">Qty Sold</th>
                 <th class="num">Revenue</th>
+                <th class="num">In Stock</th>
               </tr>
             </thead>
             <tbody>
@@ -77,15 +78,42 @@ import { Part6Service } from '../../core/services/part6.service';
                     <strong>{{ t.productName }}</strong>
                     <div class="sub mono">{{ t.sku }}</div>
                   </td>
-                  <td class="num">{{ t.quantitySold }}</td>
+                  <td class="num">{{ t.quantitySold }} {{ t.unitShortName }}</td>
                   <td class="num"><strong>{{ t.revenue | number: '1.2-2' }}</strong></td>
+                  <td class="num">{{ t.currentStock }} {{ t.unitShortName }}</td>
                 </tr>
               } @empty {
-                <tr><td colspan="3" class="empty">No product sales yet.</td></tr>
+                <tr><td colspan="4" class="empty">No product sales yet.</td></tr>
               }
             </tbody>
           </table>
         </div>
+      </div>
+
+      <div class="card">
+        <h3>Monthly Sales &amp; Profit (Last 12 Months)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Month</th>
+              <th class="num">Invoices</th>
+              <th class="num">Total Sales</th>
+              <th class="num">Est. Profit</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (m of s.monthlySales; track m.monthLabel) {
+              <tr>
+                <td><strong>{{ m.monthLabel }}</strong></td>
+                <td class="num">{{ m.invoiceCount }}</td>
+                <td class="num"><strong>{{ m.totalSales | number: '1.2-2' }}</strong></td>
+                <td class="num" style="color: #15803d; font-weight: 700;">{{ m.estimatedProfit | number: '1.2-2' }}</td>
+              </tr>
+            } @empty {
+              <tr><td colspan="4" class="empty">No monthly sales recorded yet.</td></tr>
+            }
+          </tbody>
+        </table>
       </div>
     }
 

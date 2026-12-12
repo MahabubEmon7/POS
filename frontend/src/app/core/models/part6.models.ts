@@ -75,12 +75,23 @@ export interface DailySalesPointDto {
   totalSales: number;
 }
 
+export interface MonthlySalesPointDto {
+  year: number;
+  month: number;
+  monthLabel: string;
+  invoiceCount: number;
+  totalSales: number;
+  estimatedProfit: number;
+}
+
 export interface TopProductDto {
   productId: string;
   productName: string;
   sku: string;
   quantitySold: number;
   revenue: number;
+  currentStock: number;
+  unitShortName: string;
 }
 
 export interface DashboardSummaryDto {
@@ -93,6 +104,7 @@ export interface DashboardSummaryDto {
   totalCustomerDue: number;
   lowStockCount: number;
   dailySales: DailySalesPointDto[];
+  monthlySales: MonthlySalesPointDto[];
   topProducts: TopProductDto[];
 }
 

@@ -40,7 +40,7 @@ public class ReportRepository : IReportRepository
             .AsNoTracking()
             .Where(it => invoiceIds.Contains(it.SalesInvoiceId))
             .Join(
-                _context.Products.AsNoTracking(),
+                _context.Products.AsNoTracking().Include(p => p.Unit),
                 it => it.ProductId,
                 p => p.Id,
                 (it, p) => new
@@ -50,11 +50,47 @@ public class ReportRepository : IReportRepository
                     it.Sku,
                     it.Quantity,
                     it.LineTotal,
-                    Cost = p.CostPrice * it.Quantity
+                    Cost = p.CostPrice * it.Quantity,
+                    CurrentStock = p.StockQuantity,
+                    UnitShortName = p.Unit.ShortName
                 })
             .ToListAsync(cancellationToken);
 
         var estimatedProfit = soldItems.Sum(x => x.LineTotal - x.Cost);
+
+        // Last 12 months monthly sales & profit breakdown
+        var yearStart = new DateTime(nowUtc.Year, nowUtc.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(-11);
+        var yearInvoices = await _context.SalesInvoices
+            .AsNoTracking()
+            .Where(i => !i.IsDeleted && i.BranchId == branchId && i.SoldAtUtc >= yearStart)
+            .Select(i => new { i.Id, i.SoldAtUtc, i.TotalAmount })
+            .ToListAsync(cancellationToken);
+
+        var yearInvoiceIds = yearInvoices.Select(i => i.Id).ToList();
+        var yearCostsByInvoice = await _context.SalesInvoiceItems
+            .AsNoTracking()
+            .Where(it => yearInvoiceIds.Contains(it.SalesInvoiceId))
+            .Join(
+                _context.Products.AsNoTracking(),
+                it => it.ProductId,
+                p => p.Id,
+                (it, p) => new { it.SalesInvoiceId, Profit = it.LineTotal - (p.CostPrice * it.Quantity) })
+            .GroupBy(x => x.SalesInvoiceId)
+            .Select(g => new { InvoiceId = g.Key, Profit = g.Sum(x => x.Profit) })
+            .ToDictionaryAsync(x => x.InvoiceId, x => x.Profit, cancellationToken);
+
+        var monthlySales = yearInvoices
+            .GroupBy(i => new { i.SoldAtUtc.Year, i.SoldAtUtc.Month })
+            .OrderByDescending(g => g.Key.Year)
+            .ThenByDescending(g => g.Key.Month)
+            .Select(g => new MonthlySalesPointDto(
+                g.Key.Year,
+                g.Key.Month,
+                new DateTime(g.Key.Year, g.Key.Month, 1).ToString("MMM yyyy"),
+                g.Count(),
+                g.Sum(x => x.TotalAmount),
+                g.Sum(x => yearCostsByInvoice.GetValueOrDefault(x.Id, 0m))))
+            .ToList();
 
         var periodReturns = await _context.SalesReturns
             .AsNoTracking()
@@ -78,15 +114,17 @@ public class ReportRepository : IReportRepository
             .ToList();
 
         var topProducts = soldItems
-            .GroupBy(x => new { x.ProductId, x.ProductName, x.Sku })
+            .GroupBy(x => new { x.ProductId, x.ProductName, x.Sku, x.CurrentStock, x.UnitShortName })
             .Select(g => new TopProductDto(
                 g.Key.ProductId,
                 g.Key.ProductName,
                 g.Key.Sku,
                 g.Sum(x => x.Quantity),
-                g.Sum(x => x.LineTotal)))
-            .OrderByDescending(t => t.Revenue)
-            .Take(10)
+                g.Sum(x => x.LineTotal),
+                g.Key.CurrentStock,
+                g.Key.UnitShortName))
+            .OrderByDescending(t => t.QuantitySold)
+            .Take(50)
             .ToList();
 
         return new DashboardSummaryDto(
@@ -98,6 +136,7 @@ public class ReportRepository : IReportRepository
             totalDue,
             lowStockCount,
             dailySales,
+            monthlySales,
             topProducts);
     }
 
