@@ -202,7 +202,58 @@ public class PosController : ControllerBase
             }
 
             var itemDiscounts = invoice.Items.Sum(i => i.DiscountAmount);
-            var grandTotal = Math.Max(0, Math.Round(subTotal - itemDiscounts - invoice.DiscountAmount + totalTax, 2));
+
+            // Apply Promo Code discount if provided
+            decimal promoDiscount = 0m;
+            if (!string.IsNullOrWhiteSpace(request.PromoCode))
+            {
+                var codeNorm = request.PromoCode.Trim().ToUpperInvariant();
+                var promo = await _unitOfWork.Repository<PromoCode>().FirstOrDefaultAsync(
+                    p => p.Code.ToUpper() == codeNorm && p.IsActive, cancellationToken);
+
+                if (promo is null || (promo.ExpiresAtUtc.HasValue && promo.ExpiresAtUtc.Value < DateTime.UtcNow))
+                {
+                    await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+                    return BadRequest(new { message = $"Promo code '{codeNorm}' is invalid or expired." });
+                }
+
+                if (subTotal < promo.MinOrderAmount)
+                {
+                    await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+                    return BadRequest(new { message = $"Minimum order {promo.MinOrderAmount:0.00} required for '{codeNorm}'." });
+                }
+
+                promoDiscount = Math.Round(subTotal * (promo.DiscountPercent / 100m), 2);
+                if (promo.MaxDiscountAmount > 0)
+                {
+                    promoDiscount = Math.Min(promoDiscount, promo.MaxDiscountAmount);
+                }
+
+                invoice.PromoCode = promo.Code;
+            }
+
+            // Apply Loyalty Points redemption if requested
+            decimal loyaltyRedeemed = 0m;
+            if (request.LoyaltyPointsToRedeem > 0)
+            {
+                if (customer is null)
+                {
+                    await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+                    return BadRequest(new { message = "Select a registered customer to redeem loyalty points." });
+                }
+
+                if (request.LoyaltyPointsToRedeem > customer.LoyaltyPoints)
+                {
+                    await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+                    return BadRequest(new { message = $"Insufficient loyalty points (Available: {customer.LoyaltyPoints:0})." });
+                }
+
+                loyaltyRedeemed = Math.Round(request.LoyaltyPointsToRedeem, 2);
+                customer.LoyaltyPoints -= loyaltyRedeemed;
+            }
+
+            var totalDiscount = itemDiscounts + invoice.DiscountAmount + promoDiscount + loyaltyRedeemed;
+            var grandTotal = Math.Max(0, Math.Round(subTotal - totalDiscount + totalTax, 2));
             var paidTotal = parsedPayments.Sum(p => p.Amount);
             var dueAmount = Math.Max(0, Math.Round(grandTotal - paidTotal, 2));
 
@@ -227,14 +278,25 @@ public class PosController : ControllerBase
                 }
 
                 customer.CurrentDue += dueAmount;
+            }
+
+            // Award loyalty points (1 point per 100 spent) for registered customers
+            decimal loyaltyEarned = 0m;
+            if (customer is not null)
+            {
+                loyaltyEarned = Math.Floor(grandTotal / 100m);
+                customer.LoyaltyPoints += loyaltyEarned;
                 _unitOfWork.Customers.Update(customer);
             }
 
             invoice.SubTotal = subTotal;
+            invoice.DiscountAmount += promoDiscount;
             invoice.TaxAmount = totalTax;
             invoice.TotalAmount = grandTotal;
             invoice.PaidAmount = paidTotal;
             invoice.DueAmount = dueAmount;
+            invoice.LoyaltyPointsEarned = loyaltyEarned;
+            invoice.LoyaltyPointsRedeemed = loyaltyRedeemed;
             invoice.ChangeAmount = Math.Max(0, Math.Round(paidTotal - grandTotal, 2));
             invoice.Payments = parsedPayments;
 
@@ -317,6 +379,9 @@ public class PosController : ControllerBase
         inv.PaidAmount,
         inv.DueAmount,
         inv.ChangeAmount,
+        inv.PromoCode,
+        inv.LoyaltyPointsEarned,
+        inv.LoyaltyPointsRedeemed,
         inv.Notes,
         inv.Items.Select(i => new SalesInvoiceItemDto(
             i.ProductId,

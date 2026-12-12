@@ -6,6 +6,7 @@ export interface CustomerDto {
   address?: string | null;
   creditLimit: number;
   currentDue: number;
+  loyaltyPoints: number;
   isActive: boolean;
 }
 

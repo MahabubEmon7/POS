@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using POS.Application.Common.Interfaces;
+using POS.Application.Features.Enterprise;
 using POS.Application.Features.Inventory;
 using POS.Domain.Entities;
 using POS.Domain.Enums;
@@ -65,6 +66,30 @@ public class InventoryController : ControllerBase
             .ToList();
 
         return Ok(low);
+    }
+
+    [HttpGet("expiring")]
+    public async Task<ActionResult<IReadOnlyList<ExpiringProductDto>>> GetExpiring(
+        [FromQuery] int days = 30,
+        CancellationToken cancellationToken = default)
+    {
+        var cutoff = DateTime.UtcNow.Date.AddDays(Math.Max(1, days));
+        var products = await _unitOfWork.Products.SearchAsync(null, null, activeOnly: true, cancellationToken);
+        var expiring = products
+            .Where(p => p.ExpiryDateUtc.HasValue && p.ExpiryDateUtc.Value.Date <= cutoff && p.StockQuantity > 0)
+            .OrderBy(p => p.ExpiryDateUtc)
+            .Select(p => new ExpiringProductDto(
+                p.Id,
+                p.Name,
+                p.Sku,
+                p.BatchNumber,
+                p.ExpiryDateUtc!.Value,
+                p.StockQuantity,
+                p.Unit?.ShortName ?? string.Empty,
+                (int)(p.ExpiryDateUtc!.Value.Date - DateTime.UtcNow.Date).TotalDays))
+            .ToList();
+
+        return Ok(expiring);
     }
 
     [HttpPost("adjust")]

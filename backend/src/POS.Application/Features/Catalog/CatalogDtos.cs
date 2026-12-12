@@ -37,6 +37,8 @@ public record ProductDto(
     decimal TaxRatePercent,
     decimal StockQuantity,
     decimal ReorderLevel,
+    string? BatchNumber,
+    DateTime? ExpiryDateUtc,
     bool IsActive,
     IReadOnlyList<string> AdditionalBarcodes);
 
@@ -53,4 +55,6 @@ public record SaveProductRequest(
     decimal StockQuantity,
     decimal ReorderLevel,
     bool IsActive = true,
-    IReadOnlyList<string>? AdditionalBarcodes = null);
+    IReadOnlyList<string>? AdditionalBarcodes = null,
+    string? BatchNumber = null,
+    DateTime? ExpiryDateUtc = null);

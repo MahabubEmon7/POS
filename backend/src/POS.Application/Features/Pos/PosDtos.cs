@@ -38,6 +38,8 @@ public record CheckoutRequest(
     string? CustomerName,
     string? CustomerPhone,
     decimal DiscountAmount,
+    string? PromoCode,
+    decimal LoyaltyPointsToRedeem,
     string? Notes,
     IReadOnlyList<CheckoutItemRequest> Items,
     IReadOnlyList<CheckoutPaymentRequest> Payments);
@@ -74,6 +76,9 @@ public record SalesInvoiceDto(
     decimal PaidAmount,
     decimal DueAmount,
     decimal ChangeAmount,
+    string? PromoCode,
+    decimal LoyaltyPointsEarned,
+    decimal LoyaltyPointsRedeemed,
     string? Notes,
     IReadOnlyList<SalesInvoiceItemDto> Items,
     IReadOnlyList<PaymentDto> Payments);

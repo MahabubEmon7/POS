@@ -2,6 +2,7 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ProductDto } from '../../core/models/catalog.models';
+import { CustomerDto } from '../../core/models/part6.models';
 import {
   CheckoutPaymentRequest,
   HoldCartDto,
@@ -9,7 +10,11 @@ import {
   ShiftDto,
 } from '../../core/models/pos.models';
 import { CatalogService } from '../../core/services/catalog.service';
+import { EnterpriseService } from '../../core/services/enterprise.service';
+import { OfflineQueueService } from '../../core/services/offline-queue.service';
+import { Part6Service } from '../../core/services/part6.service';
 import { PosService } from '../../core/services/pos.service';
+import { ThermalPrintService } from '../../core/services/thermal-print.service';
 
 export interface CartLine {
   productId: string;
@@ -32,6 +37,10 @@ export interface CartLine {
 export class PosTerminalComponent implements OnInit {
   private readonly posService = inject(PosService);
   private readonly catalogService = inject(CatalogService);
+  private readonly part6Service = inject(Part6Service);
+  private readonly enterpriseService = inject(EnterpriseService);
+  readonly offlineQueue = inject(OfflineQueueService);
+  private readonly thermalPrint = inject(ThermalPrintService);
 
   // Shift state
   readonly currentShift = signal<ShiftDto | null>(null);
@@ -62,9 +71,15 @@ export class PosTerminalComponent implements OnInit {
 
   // Cart
   readonly cart = signal<CartLine[]>([]);
+  readonly customers = signal<CustomerDto[]>([]);
+  selectedCustomerId = '';
   customerName = '';
   customerPhone = '';
   billDiscount = 0;
+  promoCodeInput = '';
+  readonly appliedPromo = signal<{ code: string; discountAmount: number } | null>(null);
+  loyaltyPointsToRedeem = 0;
+  readonly kotMessage = signal<string | null>(null);
 
   // Split payments
   readonly payments = signal<CheckoutPaymentRequest[]>([
@@ -97,11 +112,17 @@ export class PosTerminalComponent implements OnInit {
 
   readonly grandTotal = computed(() => {
     const itemDiscounts = this.cart().reduce((sum, i) => sum + i.discountAmount, 0);
+    const promoDisc = this.appliedPromo()?.discountAmount ?? 0;
+    const loyaltyDisc = Number(this.loyaltyPointsToRedeem || 0);
     return Math.max(
       0,
-      Math.round((this.subTotal() - itemDiscounts - Number(this.billDiscount || 0) + this.taxTotal()) * 100) / 100
+      Math.round((this.subTotal() - itemDiscounts - Number(this.billDiscount || 0) - promoDisc - loyaltyDisc + this.taxTotal()) * 100) / 100
     );
   });
+
+  readonly selectedCustomer = computed(() =>
+    this.customers().find((c) => c.id === this.selectedCustomerId) ?? null
+  );
 
   readonly totalPaid = computed(() =>
     this.payments().reduce((sum, p) => sum + Number(p.amount || 0), 0)
@@ -115,6 +136,7 @@ export class PosTerminalComponent implements OnInit {
     this.loadShift();
     this.loadProducts();
     this.loadHeldCarts();
+    this.part6Service.getCustomers(true).subscribe({ next: (c) => this.customers.set(c) });
   }
 
   loadShift(): void {
@@ -264,10 +286,48 @@ export class PosTerminalComponent implements OnInit {
 
   clearCart(): void {
     this.cart.set([]);
+    this.selectedCustomerId = '';
     this.customerName = '';
     this.customerPhone = '';
     this.billDiscount = 0;
+    this.promoCodeInput = '';
+    this.appliedPromo.set(null);
+    this.loyaltyPointsToRedeem = 0;
+    this.kotMessage.set(null);
     this.payments.set([{ method: 'Cash', amount: 0, reference: '' }]);
+  }
+
+  applyPromo(): void {
+    if (!this.promoCodeInput.trim()) return;
+    this.errorMessage.set(null);
+    this.enterpriseService.validatePromo(this.promoCodeInput, this.subTotal()).subscribe({
+      next: (res) => {
+        this.appliedPromo.set({ code: res.code, discountAmount: res.discountAmount });
+        this.syncSinglePaymentIfExact();
+      },
+      error: (err) => {
+        this.appliedPromo.set(null);
+        this.errorMessage.set(err?.error?.message ?? 'Invalid promo code.');
+      },
+    });
+  }
+
+  sendToKitchen(): void {
+    if (this.cart().length === 0) return;
+    const tableNumber = prompt('Table # / Order label (e.g. Table-4 or Takeaway):', 'Takeaway') ?? 'Takeaway';
+    this.enterpriseService
+      .createKitchenOrder({
+        tableNumber,
+        items: this.cart().map((c) => ({
+          productId: c.productId,
+          productName: c.productName,
+          quantity: c.quantity,
+        })),
+      })
+      .subscribe({
+        next: (kot) => this.kotMessage.set(`Sent to Kitchen: ${kot.orderNumber} (${kot.tableNumber})`),
+        error: (err) => this.errorMessage.set(err?.error?.message ?? 'Failed to send KOT.'),
+      });
   }
 
   addPaymentRow(): void {
@@ -359,53 +419,82 @@ export class PosTerminalComponent implements OnInit {
     }
 
     const validPayments = this.payments().filter((p) => Number(p.amount) > 0);
-    if (validPayments.length === 0) {
-      this.errorMessage.set('Enter payment amount.');
+    if (validPayments.length === 0 && !this.selectedCustomerId) {
+      this.errorMessage.set('Enter payment amount or select a registered customer for due sale.');
       return;
     }
 
-    if (this.totalPaid() < this.grandTotal()) {
+    if (this.totalPaid() < this.grandTotal() && !this.selectedCustomerId) {
       this.errorMessage.set('Paid amount is less than total.');
+      return;
+    }
+
+    const payload = {
+      customerId: this.selectedCustomerId || null,
+      customerName: this.selectedCustomer()?.name ?? (this.customerName || null),
+      customerPhone: this.selectedCustomer()?.phone ?? (this.customerPhone || null),
+      discountAmount: Number(this.billDiscount || 0),
+      promoCode: this.appliedPromo()?.code ?? null,
+      loyaltyPointsToRedeem: Number(this.loyaltyPointsToRedeem || 0),
+      notes: null,
+      items: this.cart().map((c) => ({
+        productId: c.productId,
+        quantity: c.quantity,
+        discountAmount: c.discountAmount,
+      })),
+      payments: validPayments.map((p) => ({
+        method: p.method,
+        amount: Number(p.amount),
+        reference: p.reference || null,
+      })),
+    };
+
+    if (!this.offlineQueue.isOnline()) {
+      this.offlineQueue.enqueue(payload).then((queued) => {
+        this.clearCart();
+        this.errorMessage.set(
+          `Offline: Bill queued (${queued.localId}). Will auto-sync when internet returns.`
+        );
+      });
       return;
     }
 
     this.isProcessing.set(true);
     this.errorMessage.set(null);
 
-    this.posService
-      .checkout({
-        customerName: this.customerName || null,
-        customerPhone: this.customerPhone || null,
-        discountAmount: Number(this.billDiscount || 0),
-        notes: null,
-        items: this.cart().map((c) => ({
-          productId: c.productId,
-          quantity: c.quantity,
-          discountAmount: c.discountAmount,
-        })),
-        payments: validPayments.map((p) => ({
-          method: p.method,
-          amount: Number(p.amount),
-          reference: p.reference || null,
-        })),
-      })
-      .subscribe({
-        next: (invoice) => {
-          this.isProcessing.set(false);
-          this.lastInvoice.set(invoice);
-          this.showReceiptModal.set(true);
-          this.clearCart();
-          this.loadProducts();
-          this.loadShift();
-        },
-        error: (err) => {
-          this.isProcessing.set(false);
-          this.errorMessage.set(err?.error?.message ?? 'Checkout failed.');
-        },
-      });
+    this.posService.checkout(payload).subscribe({
+      next: (invoice) => {
+        this.isProcessing.set(false);
+        this.lastInvoice.set(invoice);
+        this.showReceiptModal.set(true);
+        this.clearCart();
+        this.loadProducts();
+        this.loadShift();
+        this.part6Service.getCustomers(true).subscribe({ next: (c) => this.customers.set(c) });
+      },
+      error: (err) => {
+        this.isProcessing.set(false);
+        if (err?.status === 0) {
+          this.offlineQueue.enqueue(payload).then((queued) => {
+            this.clearCart();
+            this.errorMessage.set(
+              `Network unreachable: Bill queued (${queued.localId}) in IndexedDB for auto-sync.`
+            );
+          });
+          return;
+        }
+        this.errorMessage.set(err?.error?.message ?? 'Checkout failed.');
+      },
+    });
   }
 
   printReceipt(): void {
     window.print();
+  }
+
+  async printSilentEscPos(): Promise<void> {
+    const inv = this.lastInvoice();
+    if (!inv) return;
+    await this.thermalPrint.printSilent(inv, true);
   }
 }

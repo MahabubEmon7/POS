@@ -41,6 +41,8 @@ export interface CheckoutRequest {
   customerName?: string | null;
   customerPhone?: string | null;
   discountAmount: number;
+  promoCode?: string | null;
+  loyaltyPointsToRedeem?: number;
   notes?: string | null;
   items: CheckoutItemRequest[];
   payments: CheckoutPaymentRequest[];
@@ -78,7 +80,11 @@ export interface SalesInvoiceDto {
   taxAmount: number;
   totalAmount: number;
   paidAmount: number;
+  dueAmount?: number;
   changeAmount: number;
+  promoCode?: string | null;
+  loyaltyPointsEarned?: number;
+  loyaltyPointsRedeemed?: number;
   notes?: string | null;
   items: SalesInvoiceItemDto[];
   payments: PaymentDto[];

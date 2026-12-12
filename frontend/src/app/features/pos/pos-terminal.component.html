@@ -91,10 +91,37 @@
 
     <!-- Right: Cart & Split Payment -->
     <div class="right-pane">
-      <div class="customer-row">
-        <input type="text" [(ngModel)]="customerName" placeholder="Customer Name (Walk-in)" />
-        <input type="text" [(ngModel)]="customerPhone" placeholder="Phone (optional)" />
+      <div class="customer-row" style="grid-template-columns: 1fr;">
+        <select [(ngModel)]="selectedCustomerId" style="padding: 0.5rem 0.65rem; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff;">
+          <option value="">Walk-in Customer</option>
+          @for (c of customers(); track c.id) {
+            <option [value]="c.id">{{ c.name }} ({{ c.phone || 'No phone' }}) &middot; Pts: {{ c.loyaltyPoints }}</option>
+          }
+        </select>
       </div>
+
+      @if (selectedCustomer(); as cust) {
+        <div style="background: #eff6ff; color: #1e40af; padding: 0.45rem 0.7rem; border-radius: 8px; font-size: 0.8rem; margin-bottom: 0.6rem; display: flex; justify-content: space-between; align-items: center;">
+          <span>Due: <strong>{{ cust.currentDue | number: '1.2-2' }}</strong> &middot; Points: <strong>{{ cust.loyaltyPoints }}</strong></span>
+          @if (cust.loyaltyPoints > 0) {
+            <span>
+              Redeem:
+              <input type="number" min="0" [max]="cust.loyaltyPoints" [(ngModel)]="loyaltyPointsToRedeem" style="width: 60px; padding: 0.2rem; border: 1px solid #93c5fd; border-radius: 4px;" />
+            </span>
+          }
+        </div>
+      } @else {
+        <div class="customer-row">
+          <input type="text" [(ngModel)]="customerName" placeholder="Customer Name (Walk-in)" />
+          <input type="text" [(ngModel)]="customerPhone" placeholder="Phone (optional)" />
+        </div>
+      }
+
+      @if (kotMessage()) {
+        <div style="background: #ecfdf5; color: #065f46; padding: 0.45rem 0.7rem; border-radius: 8px; font-size: 0.82rem; margin-bottom: 0.6rem;">
+          {{ kotMessage() }}
+        </div>
+      }
 
       <div class="cart-items">
         @for (line of cart(); track line.productId) {
@@ -139,6 +166,19 @@
           />
         </div>
         <div class="tot-row">
+          <span>Promo Code</span>
+          <div style="display: flex; gap: 0.3rem;">
+            <input type="text" [(ngModel)]="promoCodeInput" placeholder="WELCOME10" style="width: 95px; padding: 0.2rem 0.4rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.8rem;" />
+            <button type="button" class="btn-secondary" style="padding: 0.2rem 0.5rem; font-size: 0.78rem;" (click)="applyPromo()">Apply</button>
+          </div>
+        </div>
+        @if (appliedPromo(); as promo) {
+          <div class="tot-row" style="color: #15803d; font-size: 0.82rem;">
+            <span>Promo ({{ promo.code }})</span>
+            <span>-{{ promo.discountAmount | number: '1.2-2' }}</span>
+          </div>
+        }
+        <div class="tot-row">
           <span>VAT / Tax</span>
           <span>{{ taxTotal() | number: '1.2-2' }}</span>
         </div>
@@ -182,14 +222,22 @@
         </div>
       </div>
 
-      <div class="checkout-actions">
+      <div class="checkout-actions" style="grid-template-columns: auto auto 1fr;">
         <button
           type="button"
           class="btn-secondary"
           [disabled]="cart().length === 0"
           (click)="holdCurrentCart()"
         >
-          Hold Cart
+          Hold
+        </button>
+        <button
+          type="button"
+          class="btn-secondary"
+          [disabled]="cart().length === 0"
+          (click)="sendToKitchen()"
+        >
+          KOT
         </button>
         <button
           type="button"
@@ -317,6 +365,7 @@
 
       <div class="modal-footer no-print">
         <button type="button" class="btn-secondary" (click)="showReceiptModal.set(false)">New Sale</button>
+        <button type="button" class="btn-secondary" (click)="printSilentEscPos()">ESC/POS + Drawer</button>
         <button type="button" class="btn-primary" (click)="printReceipt()">Print 80mm Receipt</button>
       </div>
     </div>

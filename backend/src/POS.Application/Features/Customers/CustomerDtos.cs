@@ -8,6 +8,7 @@ public record CustomerDto(
     string? Address,
     decimal CreditLimit,
     decimal CurrentDue,
+    decimal LoyaltyPoints,
     bool IsActive);
 
 public record SaveCustomerRequest(

@@ -25,6 +25,9 @@ public class SalesInvoiceConfiguration : IEntityTypeConfiguration<SalesInvoice>
         builder.Property(si => si.PaidAmount).HasColumnType("decimal(18,2)");
         builder.Property(si => si.DueAmount).HasColumnType("decimal(18,2)");
         builder.Property(si => si.ChangeAmount).HasColumnType("decimal(18,2)");
+        builder.Property(si => si.PromoCode).HasMaxLength(40);
+        builder.Property(si => si.LoyaltyPointsEarned).HasColumnType("decimal(18,2)");
+        builder.Property(si => si.LoyaltyPointsRedeemed).HasColumnType("decimal(18,2)");
 
         builder.HasOne(si => si.Customer)
             .WithMany()

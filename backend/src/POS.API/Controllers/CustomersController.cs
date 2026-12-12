@@ -208,5 +208,6 @@ public class CustomersController : ControllerBase
         c.Address,
         c.CreditLimit,
         c.CurrentDue,
+        c.LoyaltyPoints,
         c.IsActive);
 }

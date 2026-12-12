@@ -47,6 +47,8 @@ export class ProductsComponent implements OnInit {
     taxRatePercent: [0, [Validators.min(0)]],
     stockQuantity: [0, [Validators.min(0)]],
     reorderLevel: [5, [Validators.min(0)]],
+    batchNumber: [''],
+    expiryDate: [''],
     isActive: [true],
   });
 
@@ -113,6 +115,8 @@ export class ProductsComponent implements OnInit {
       taxRatePercent: 0,
       stockQuantity: 0,
       reorderLevel: 5,
+      batchNumber: '',
+      expiryDate: '',
       isActive: true,
     });
     this.showModal.set(true);
@@ -134,6 +138,8 @@ export class ProductsComponent implements OnInit {
       taxRatePercent: product.taxRatePercent,
       stockQuantity: product.stockQuantity,
       reorderLevel: product.reorderLevel,
+      batchNumber: product.batchNumber ?? '',
+      expiryDate: product.expiryDateUtc ? product.expiryDateUtc.slice(0, 10) : '',
       isActive: product.isActive,
     });
     this.showModal.set(true);
@@ -168,6 +174,8 @@ export class ProductsComponent implements OnInit {
       taxRatePercent: Number(raw.taxRatePercent),
       stockQuantity: Number(raw.stockQuantity),
       reorderLevel: Number(raw.reorderLevel),
+      batchNumber: raw.batchNumber || null,
+      expiryDateUtc: raw.expiryDate ? new Date(raw.expiryDate).toISOString() : null,
       isActive: raw.isActive,
       additionalBarcodes,
     };

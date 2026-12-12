@@ -20,6 +20,8 @@ public class Product : BaseEntity
     public decimal TaxRatePercent { get; set; }
     public decimal StockQuantity { get; set; }
     public decimal ReorderLevel { get; set; }
+    public string? BatchNumber { get; set; }
+    public DateTime? ExpiryDateUtc { get; set; }
     public bool IsActive { get; set; } = true;
 
     /// <summary>

@@ -9,5 +9,6 @@ public interface IUserRepository : IGenericRepository<User>
 {
     Task<User?> GetByUsernameOrEmailAsync(string identifier, CancellationToken cancellationToken = default);
     Task<User?> GetByIdWithDetailsAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<User>> GetAllWithDetailsAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<User>> GetActiveBranchUsersAsync(Guid branchId, CancellationToken cancellationToken = default);
 }

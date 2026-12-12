@@ -40,6 +40,18 @@ public class UserRepository : GenericRepository<User>, IUserRepository
             .FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<User>> GetAllWithDetailsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return await DbSet
+            .AsNoTracking()
+            .Include(u => u.Role)
+            .Include(u => u.Branch)
+            .Where(u => !u.IsDeleted)
+            .OrderBy(u => u.FullName)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<User>> GetActiveBranchUsersAsync(
         Guid branchId,
         CancellationToken cancellationToken = default)

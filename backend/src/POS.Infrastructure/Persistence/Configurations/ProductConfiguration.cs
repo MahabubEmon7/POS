@@ -21,6 +21,7 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(p => p.TaxRatePercent).HasColumnType("decimal(5,2)");
         builder.Property(p => p.StockQuantity).HasColumnType("decimal(18,3)");
         builder.Property(p => p.ReorderLevel).HasColumnType("decimal(18,3)");
+        builder.Property(p => p.BatchNumber).HasMaxLength(64);
 
         builder.Property(p => p.RowVersion).IsRowVersion();
 

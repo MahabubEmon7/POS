@@ -1,0 +1,80 @@
+2026-12-12 23:50:45.555 +06:00 [INF] Executed DbCommand (13ms) [Parameters=[], CommandType='"Text"', CommandTimeout='30']
+SELECT 1
+2026-12-12 23:50:45.595 +06:00 [INF] Acquiring an exclusive lock for migration application. See https://aka.ms/efcore-docs-migrations-lock for more information if this takes too long.
+2026-12-12 23:50:45.615 +06:00 [INF] Executed DbCommand (16ms) [Parameters=[], CommandType='"Text"', CommandTimeout='30']
+DECLARE @result int;
+EXEC @result = sp_getapplock @Resource = '__EFMigrationsLock', @LockOwner = 'Session', @LockMode = 'Exclusive';
+SELECT @result
+2026-12-12 23:50:45.668 +06:00 [INF] Executed DbCommand (1ms) [Parameters=[], CommandType='"Text"', CommandTimeout='30']
+IF OBJECT_ID(N'[__EFMigrationsHistory]') IS NULL
+BEGIN
+    CREATE TABLE [__EFMigrationsHistory] (
+        [MigrationId] nvarchar(150) NOT NULL,
+        [ProductVersion] nvarchar(32) NOT NULL,
+        CONSTRAINT [PK___EFMigrationsHistory] PRIMARY KEY ([MigrationId])
+    );
+END;
+2026-12-12 23:50:45.674 +06:00 [INF] Executed DbCommand (0ms) [Parameters=[], CommandType='"Text"', CommandTimeout='30']
+SELECT 1
+2026-12-12 23:50:45.675 +06:00 [INF] Executed DbCommand (0ms) [Parameters=[], CommandType='"Text"', CommandTimeout='30']
+SELECT OBJECT_ID(N'[__EFMigrationsHistory]');
+2026-12-12 23:50:45.683 +06:00 [INF] Executed DbCommand (7ms) [Parameters=[], CommandType='"Text"', CommandTimeout='30']
+SELECT [MigrationId], [ProductVersion]
+FROM [__EFMigrationsHistory]
+ORDER BY [MigrationId];
+2026-12-12 23:50:45.690 +06:00 [INF] Applying migration '20261212175039_AddEnterpriseExtensions'.
+2026-12-12 23:50:45.736 +06:00 [INF] Executed DbCommand (8ms) [Parameters=[], CommandType='"Text"', CommandTimeout='30']
+ALTER TABLE [SalesInvoices] ADD [LoyaltyPointsEarned] decimal(18,2) NOT NULL DEFAULT 0.0;
+2026-12-12 23:50:45.738 +06:00 [INF] Executed DbCommand (1ms) [Parameters=[], CommandType='"Text"', CommandTimeout='30']
+ALTER TABLE [SalesInvoices] ADD [LoyaltyPointsRedeemed] decimal(18,2) NOT NULL DEFAULT 0.0;
+2026-12-12 23:50:45.738 +06:00 [INF] Executed DbCommand (1ms) [Parameters=[], CommandType='"Text"', CommandTimeout='30']
+ALTER TABLE [SalesInvoices] ADD [PromoCode] nvarchar(40) NULL;
+2026-12-12 23:50:45.740 +06:00 [INF] Executed DbCommand (2ms) [Parameters=[], CommandType='"Text"', CommandTimeout='30']
+ALTER TABLE [Products] ADD [BatchNumber] nvarchar(64) NULL;
+2026-12-12 23:50:45.740 +06:00 [INF] Executed DbCommand (0ms) [Parameters=[], CommandType='"Text"', CommandTimeout='30']
+ALTER TABLE [Products] ADD [ExpiryDateUtc] datetime2 NULL;
+2026-12-12 23:50:45.742 +06:00 [INF] Executed DbCommand (1ms) [Parameters=[], CommandType='"Text"', CommandTimeout='30']
+ALTER TABLE [Customers] ADD [LoyaltyPoints] decimal(18,2) NOT NULL DEFAULT 0.0;
+2026-12-12 23:50:45.746 +06:00 [INF] Executed DbCommand (4ms) [Parameters=[], CommandType='"Text"', CommandTimeout='30']
+CREATE TABLE [KitchenOrders] (
+    [Id] uniqueidentifier NOT NULL,
+    [OrderNumber] nvarchar(40) NOT NULL,
+    [BranchId] uniqueidentifier NOT NULL,
+    [TableNumber] nvarchar(40) NOT NULL,
+    [Status] int NOT NULL,
+    [Notes] nvarchar(500) NULL,
+    [ItemsJson] nvarchar(max) NOT NULL,
+    [CreatedByName] nvarchar(120) NOT NULL,
+    [CreatedAtUtc] datetime2 NOT NULL,
+    [UpdatedAtUtc] datetime2 NULL,
+    [IsDeleted] bit NOT NULL,
+    CONSTRAINT [PK_KitchenOrders] PRIMARY KEY ([Id]),
+    CONSTRAINT [FK_KitchenOrders_Branches_BranchId] FOREIGN KEY ([BranchId]) REFERENCES [Branches] ([Id]) ON DELETE NO ACTION
+);
+2026-12-12 23:50:45.747 +06:00 [INF] Executed DbCommand (1ms) [Parameters=[], CommandType='"Text"', CommandTimeout='30']
+CREATE TABLE [PromoCodes] (
+    [Id] uniqueidentifier NOT NULL,
+    [Code] nvarchar(40) NOT NULL,
+    [DiscountPercent] decimal(5,2) NOT NULL,
+    [MaxDiscountAmount] decimal(18,2) NOT NULL,
+    [MinOrderAmount] decimal(18,2) NOT NULL,
+    [ExpiresAtUtc] datetime2 NULL,
+    [IsActive] bit NOT NULL,
+    [CreatedAtUtc] datetime2 NOT NULL,
+    [UpdatedAtUtc] datetime2 NULL,
+    [IsDeleted] bit NOT NULL,
+    CONSTRAINT [PK_PromoCodes] PRIMARY KEY ([Id])
+);
+2026-12-12 23:50:45.748 +06:00 [INF] Executed DbCommand (1ms) [Parameters=[], CommandType='"Text"', CommandTimeout='30']
+CREATE INDEX [IX_KitchenOrders_BranchId] ON [KitchenOrders] ([BranchId]);
+2026-12-12 23:50:45.749 +06:00 [INF] Executed DbCommand (1ms) [Parameters=[], CommandType='"Text"', CommandTimeout='30']
+CREATE UNIQUE INDEX [IX_KitchenOrders_OrderNumber] ON [KitchenOrders] ([OrderNumber]);
+2026-12-12 23:50:45.749 +06:00 [INF] Executed DbCommand (0ms) [Parameters=[], CommandType='"Text"', CommandTimeout='30']
+CREATE UNIQUE INDEX [IX_PromoCodes_Code] ON [PromoCodes] ([Code]);
+2026-12-12 23:50:45.752 +06:00 [INF] Executed DbCommand (2ms) [Parameters=[], CommandType='"Text"', CommandTimeout='30']
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+VALUES (N'20261212175039_AddEnterpriseExtensions', N'10.0.16');
+2026-12-12 23:50:45.753 +06:00 [INF] Executed DbCommand (1ms) [Parameters=[], CommandType='"Text"', CommandTimeout='30']
+DECLARE @result int;
+EXEC @result = sp_releaseapplock @Resource = '__EFMigrationsLock', @LockOwner = 'Session';
+SELECT @result

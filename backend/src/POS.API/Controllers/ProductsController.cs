@@ -98,6 +98,8 @@ public class ProductsController : ControllerBase
             TaxRatePercent = request.TaxRatePercent,
             StockQuantity = request.StockQuantity,
             ReorderLevel = request.ReorderLevel,
+            BatchNumber = request.BatchNumber?.Trim(),
+            ExpiryDateUtc = request.ExpiryDateUtc,
             IsActive = request.IsActive,
             Barcodes = new List<ProductBarcode>
             {
@@ -154,6 +156,8 @@ public class ProductsController : ControllerBase
         product.TaxRatePercent = request.TaxRatePercent;
         product.StockQuantity = request.StockQuantity;
         product.ReorderLevel = request.ReorderLevel;
+        product.BatchNumber = request.BatchNumber?.Trim();
+        product.ExpiryDateUtc = request.ExpiryDateUtc;
         product.IsActive = request.IsActive;
 
         product.Barcodes.Clear();
@@ -257,6 +261,8 @@ public class ProductsController : ControllerBase
         p.TaxRatePercent,
         p.StockQuantity,
         p.ReorderLevel,
+        p.BatchNumber,
+        p.ExpiryDateUtc,
         p.IsActive,
         p.Barcodes.Where(b => !b.IsPrimary).Select(b => b.Barcode).ToList());
 }

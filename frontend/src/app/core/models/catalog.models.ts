@@ -39,6 +39,8 @@ export interface ProductDto {
   taxRatePercent: number;
   stockQuantity: number;
   reorderLevel: number;
+  batchNumber?: string | null;
+  expiryDateUtc?: string | null;
   isActive: boolean;
   additionalBarcodes: string[];
 }
@@ -57,4 +59,6 @@ export interface SaveProductRequest {
   reorderLevel: number;
   isActive: boolean;
   additionalBarcodes?: string[];
+  batchNumber?: string | null;
+  expiryDateUtc?: string | null;
 }

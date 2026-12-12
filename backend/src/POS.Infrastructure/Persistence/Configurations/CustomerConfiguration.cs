@@ -17,5 +17,6 @@ public class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.Property(c => c.Address).HasMaxLength(300);
         builder.Property(c => c.CreditLimit).HasColumnType("decimal(18,2)");
         builder.Property(c => c.CurrentDue).HasColumnType("decimal(18,2)");
+        builder.Property(c => c.LoyaltyPoints).HasColumnType("decimal(18,2)");
     }
 }

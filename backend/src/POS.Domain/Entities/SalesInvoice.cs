@@ -29,6 +29,9 @@ public class SalesInvoice : BaseEntity
     public decimal PaidAmount { get; set; }
     public decimal DueAmount { get; set; }
     public decimal ChangeAmount { get; set; }
+    public string? PromoCode { get; set; }
+    public decimal LoyaltyPointsEarned { get; set; }
+    public decimal LoyaltyPointsRedeemed { get; set; }
     public string? Notes { get; set; }
 
     public ICollection<SalesInvoiceItem> Items { get; set; } = new List<SalesInvoiceItem>();

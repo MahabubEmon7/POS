@@ -74,5 +74,18 @@ public static class DbSeeder
             );
             await context.SaveChangesAsync();
         }
+
+        if (!await context.PromoCodes.AnyAsync())
+        {
+            context.PromoCodes.Add(new PromoCode
+            {
+                Code = "WELCOME10",
+                DiscountPercent = 10,
+                MaxDiscountAmount = 500,
+                MinOrderAmount = 100,
+                IsActive = true
+            });
+            await context.SaveChangesAsync();
+        }
     }
 }

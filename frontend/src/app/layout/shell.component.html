@@ -8,6 +8,7 @@
     <nav class="nav">
       <a routerLink="/dashboard" routerLinkActive="active">Dashboard</a>
       <a routerLink="/pos" routerLinkActive="active">POS Terminal</a>
+      <a routerLink="/kitchen" routerLinkActive="active">Kitchen Display (KOT)</a>
       <span class="nav-section">Catalog</span>
       <a routerLink="/products" routerLinkActive="active">Products &amp; Barcodes</a>
       <a routerLink="/categories" routerLinkActive="active">Categories</a>
@@ -20,13 +21,33 @@
       <a routerLink="/customers" routerLinkActive="active">Customers &amp; Due</a>
       <a routerLink="/returns" routerLinkActive="active">Sales &amp; Returns</a>
       <a routerLink="/reports" routerLinkActive="active">Reports &amp; Z-Report</a>
+      @if (authService.user()?.role === 'Admin') {
+        <span class="nav-section">Administration</span>
+        <a routerLink="/users" routerLinkActive="active">Users &amp; Roles</a>
+      }
     </nav>
   </aside>
 
   <div class="main-area">
     <header class="topbar">
-      <div class="branch-pill">
-        {{ authService.user()?.branchName }}
+      <div style="display: flex; align-items: center; gap: 0.65rem;">
+        <div class="branch-pill">
+          {{ authService.user()?.branchName }}
+        </div>
+        @if (!offlineQueue.isOnline()) {
+          <span style="background: #fef2f2; color: #b91c1c; font-size: 0.78rem; font-weight: 700; padding: 0.25rem 0.65rem; border-radius: 999px;">
+            OFFLINE MODE
+          </span>
+        }
+        @if (offlineQueue.queuedCount() > 0) {
+          <button
+            type="button"
+            (click)="offlineQueue.syncAll()"
+            style="background: #fffbeb; color: #b45309; border: 1px solid #fcd34d; font-size: 0.78rem; font-weight: 700; padding: 0.25rem 0.65rem; border-radius: 999px; cursor: pointer;"
+          >
+            {{ offlineQueue.isSyncing() ? 'Syncing...' : 'Sync ' + offlineQueue.queuedCount() + ' Offline Bill(s)' }}
+          </button>
+        }
       </div>
 
       <div class="user-controls">
