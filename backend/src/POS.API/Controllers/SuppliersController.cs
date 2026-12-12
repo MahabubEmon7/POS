@@ -35,7 +35,7 @@ public class SuppliersController : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Roles = "Admin,Manager")]
+    [Authorize(Roles = "SuperAdmin,Admin,Manager")]
     public async Task<ActionResult<SupplierDto>> Create(
         [FromBody] SaveSupplierRequest request,
         CancellationToken cancellationToken)
@@ -63,7 +63,7 @@ public class SuppliersController : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
-    [Authorize(Roles = "Admin,Manager")]
+    [Authorize(Roles = "SuperAdmin,Admin,Manager")]
     public async Task<ActionResult<SupplierDto>> Update(
         Guid id,
         [FromBody] SaveSupplierRequest request,
@@ -95,7 +95,7 @@ public class SuppliersController : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
-    [Authorize(Roles = "Admin,Manager")]
+    [Authorize(Roles = "SuperAdmin,Admin,Manager")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
         var entity = await _unitOfWork.Suppliers.GetByIdAsync(id, cancellationToken);

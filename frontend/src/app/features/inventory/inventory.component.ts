@@ -22,6 +22,9 @@ import { InventoryService } from '../../core/services/inventory.service';
     </div>
 
     <div class="tabs">
+      <button type="button" [class.active]="tab() === 'stock'" (click)="tab.set('stock')">
+        Current Stock ({{ products().length }})
+      </button>
       <button type="button" [class.active]="tab() === 'ledger'" (click)="tab.set('ledger')">
         Stock Ledger ({{ ledger().length }})
       </button>
@@ -34,7 +37,41 @@ import { InventoryService } from '../../core/services/inventory.service';
       <div class="alert-error">{{ errorMessage() }}</div>
     }
 
-    @if (tab() === 'ledger') {
+    @if (tab() === 'stock') {
+      <div class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>Category</th>
+              <th>Barcode</th>
+              <th class="num">In Stock</th>
+              <th class="num">Reorder Level</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (p of products(); track p.id) {
+              <tr>
+                <td>
+                  <strong>{{ p.name }}</strong>
+                  <div class="sub mono">{{ p.sku }}</div>
+                </td>
+                <td>{{ p.categoryName }}</td>
+                <td class="mono">{{ p.primaryBarcode }}</td>
+                <td class="num">
+                  <span [class.low-pill]="p.stockQuantity <= p.reorderLevel">
+                    <strong>{{ p.stockQuantity }} {{ p.unitShortName }}</strong>
+                  </span>
+                </td>
+                <td class="num">{{ p.reorderLevel }} {{ p.unitShortName }}</td>
+              </tr>
+            } @empty {
+              <tr><td colspan="5" class="empty">No products found.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else if (tab() === 'ledger') {
       <div class="toolbar">
         <select [(ngModel)]="filterProductId" (change)="loadLedger()">
           <option value="">All Products</option>
@@ -207,7 +244,7 @@ export class InventoryComponent implements OnInit {
   private readonly inventoryService = inject(InventoryService);
   private readonly catalogService = inject(CatalogService);
 
-  readonly tab = signal<'ledger' | 'low'>('ledger');
+  readonly tab = signal<'stock' | 'ledger' | 'low'>('stock');
   readonly ledger = signal<StockLedgerDto[]>([]);
   readonly lowStock = signal<LowStockProductDto[]>([]);
   readonly products = signal<ProductDto[]>([]);

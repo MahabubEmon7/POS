@@ -1,17 +1,27 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { DashboardSummaryDto, ZReportShiftDto } from '../../core/models/part6.models';
+import { AuthService } from '../../core/services/auth.service';
+import { BranchDto, BranchesService } from '../../core/services/branches.service';
 import { Part6Service } from '../../core/services/part6.service';
 
 @Component({
   selector: 'app-reports',
-  imports: [DatePipe, DecimalPipe],
+  imports: [DatePipe, DecimalPipe, FormsModule],
   template: `
-    <div class="page-header">
+    <div class="page-header" style="display: flex; justify-content: space-between; align-items: center;">
       <div>
         <h2>Reports &amp; Z-Report</h2>
         <p>Sales performance, profit estimation, top products, and shift cash reconciliation</p>
       </div>
+      @if (authService.user()?.role === 'SuperAdmin') {
+        <select [(ngModel)]="selectedBranchId" (change)="loadReports()" style="padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff;">
+          @for (b of branches(); track b.id) {
+            <option [value]="b.id">{{ b.name }}</option>
+          }
+        </select>
+      }
     </div>
 
     @if (summary(); as s) {
@@ -168,12 +178,27 @@ import { Part6Service } from '../../core/services/part6.service';
 })
 export class ReportsComponent implements OnInit {
   private readonly part6Service = inject(Part6Service);
+  private readonly branchesService = inject(BranchesService);
+  readonly authService = inject(AuthService);
 
   readonly summary = signal<DashboardSummaryDto | null>(null);
   readonly zReports = signal<ZReportShiftDto[]>([]);
+  readonly branches = signal<BranchDto[]>([]);
+  selectedBranchId = '';
 
   ngOnInit(): void {
-    this.part6Service.getDashboardSummary(30).subscribe({ next: (s) => this.summary.set(s) });
-    this.part6Service.getZReport(30).subscribe({ next: (z) => this.zReports.set(z) });
+    this.selectedBranchId = this.authService.user()?.branchId ?? '';
+    if (this.authService.user()?.role === 'SuperAdmin') {
+      this.branchesService.getBranches().subscribe({
+        next: (list) => this.branches.set(list),
+      });
+    }
+    this.loadReports();
+  }
+
+  loadReports(): void {
+    const branchId = this.selectedBranchId || undefined;
+    this.part6Service.getDashboardSummary(30, branchId).subscribe({ next: (s) => this.summary.set(s) });
+    this.part6Service.getZReport(30, branchId).subscribe({ next: (z) => this.zReports.set(z) });
   }
 }

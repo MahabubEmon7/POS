@@ -28,10 +28,20 @@ public static class DbSeeder
         if (!await context.Roles.AnyAsync())
         {
             context.Roles.AddRange(
-                new Role { Name = "Admin", Description = "Full system access" },
+                new Role { Name = "SuperAdmin", Description = "Global access across all branches and roles" },
+                new Role { Name = "Admin", Description = "Branch administrator" },
                 new Role { Name = "Manager", Description = "Store operations and reporting" },
                 new Role { Name = "Cashier", Description = "POS billing terminal and shift" }
             );
+            await context.SaveChangesAsync();
+        }
+        else if (!await context.Roles.AnyAsync(r => r.Name == "SuperAdmin"))
+        {
+            context.Roles.Add(new Role
+            {
+                Name = "SuperAdmin",
+                Description = "Global access across all branches and roles"
+            });
             await context.SaveChangesAsync();
         }
 
@@ -42,13 +52,32 @@ public static class DbSeeder
 
             context.Users.Add(new User
             {
-                FullName = "System Administrator",
+                FullName = "Branch Administrator",
                 Username = "admin",
                 Email = "admin@pos.local",
                 PasswordHash = passwordHasher.Hash("Admin@123"),
                 PinHash = passwordHasher.Hash("1234"),
                 IsActive = true,
                 RoleId = adminRole.Id,
+                BranchId = mainBranch.Id
+            });
+            await context.SaveChangesAsync();
+        }
+
+        if (!await context.Users.AnyAsync(u => u.Role.Name == "SuperAdmin"))
+        {
+            var mainBranch = await context.Branches.FirstAsync();
+            var superRole = await context.Roles.FirstAsync(r => r.Name == "SuperAdmin");
+
+            context.Users.Add(new User
+            {
+                FullName = "Super Administrator",
+                Username = "superadmin",
+                Email = "superadmin@pos.local",
+                PasswordHash = passwordHasher.Hash("SuperAdmin@123"),
+                PinHash = passwordHasher.Hash("0000"),
+                IsActive = true,
+                RoleId = superRole.Id,
                 BranchId = mainBranch.Id
             });
             await context.SaveChangesAsync();
@@ -85,6 +114,24 @@ public static class DbSeeder
                 MinOrderAmount = 100,
                 IsActive = true
             });
+            await context.SaveChangesAsync();
+        }
+
+        // Backfill BranchStocks for existing products in Main Branch
+        if (!await context.BranchStocks.AnyAsync() && await context.Products.AnyAsync())
+        {
+            var mainBranch = await context.Branches.FirstAsync();
+            var existingProducts = await context.Products.Where(p => !p.IsDeleted).ToListAsync();
+            foreach (var p in existingProducts)
+            {
+                context.BranchStocks.Add(new BranchStock
+                {
+                    BranchId = mainBranch.Id,
+                    ProductId = p.Id,
+                    StockQuantity = p.StockQuantity,
+                    ReorderLevel = p.ReorderLevel
+                });
+            }
             await context.SaveChangesAsync();
         }
     }

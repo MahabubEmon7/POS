@@ -34,7 +34,7 @@ public class UnitsController : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Roles = "Admin,Manager")]
+    [Authorize(Roles = "SuperAdmin,Admin,Manager")]
     public async Task<ActionResult<UnitDto>> Create(
         [FromBody] SaveUnitRequest request,
         CancellationToken cancellationToken)
@@ -67,7 +67,7 @@ public class UnitsController : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
-    [Authorize(Roles = "Admin,Manager")]
+    [Authorize(Roles = "SuperAdmin,Admin,Manager")]
     public async Task<ActionResult<UnitDto>> Update(
         Guid id,
         [FromBody] SaveUnitRequest request,
@@ -103,7 +103,7 @@ public class UnitsController : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
-    [Authorize(Roles = "Admin,Manager")]
+    [Authorize(Roles = "SuperAdmin,Admin,Manager")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
         var entity = await _unitOfWork.Units.GetByIdAsync(id, cancellationToken);

@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using POS.Application.Common.Interfaces;
+using POS.Application.Features.Branches;
 using POS.Application.Features.Enterprise;
 using POS.Application.Features.Inventory;
 using POS.Domain.Entities;
@@ -48,21 +49,35 @@ public class InventoryController : ControllerBase
 
     [HttpGet("low-stock")]
     public async Task<ActionResult<IReadOnlyList<LowStockProductDto>>> GetLowStock(
+        [FromQuery] Guid? branchId = null,
         CancellationToken cancellationToken = default)
     {
+        var effectiveBranchId = ResolveBranchId(branchId);
         var products = await _unitOfWork.Products.SearchAsync(null, null, activeOnly: true, cancellationToken);
+        var stockMap = await _unitOfWork.BranchStocks.GetBranchStockMapAsync(effectiveBranchId, cancellationToken);
+
         var low = products
-            .Where(p => p.StockQuantity <= p.ReorderLevel)
-            .OrderBy(p => p.StockQuantity)
-            .Select(p => new LowStockProductDto(
-                p.Id,
-                p.Name,
-                p.Sku,
-                p.PrimaryBarcode,
-                p.Category?.Name ?? string.Empty,
-                p.Unit?.ShortName ?? string.Empty,
-                p.StockQuantity,
-                p.ReorderLevel))
+            .Select(p =>
+            {
+                var bs = stockMap.GetValueOrDefault(p.Id);
+                return new
+                {
+                    Product = p,
+                    Stock = bs?.StockQuantity ?? 0m,
+                    Reorder = bs?.ReorderLevel ?? p.ReorderLevel
+                };
+            })
+            .Where(x => x.Stock <= x.Reorder)
+            .OrderBy(x => x.Stock)
+            .Select(x => new LowStockProductDto(
+                x.Product.Id,
+                x.Product.Name,
+                x.Product.Sku,
+                x.Product.PrimaryBarcode,
+                x.Product.Category?.Name ?? string.Empty,
+                x.Product.Unit?.ShortName ?? string.Empty,
+                x.Stock,
+                x.Reorder))
             .ToList();
 
         return Ok(low);
@@ -71,29 +86,35 @@ public class InventoryController : ControllerBase
     [HttpGet("expiring")]
     public async Task<ActionResult<IReadOnlyList<ExpiringProductDto>>> GetExpiring(
         [FromQuery] int days = 30,
+        [FromQuery] Guid? branchId = null,
         CancellationToken cancellationToken = default)
     {
+        var effectiveBranchId = ResolveBranchId(branchId);
         var cutoff = DateTime.UtcNow.Date.AddDays(Math.Max(1, days));
         var products = await _unitOfWork.Products.SearchAsync(null, null, activeOnly: true, cancellationToken);
+        var stockMap = await _unitOfWork.BranchStocks.GetBranchStockMapAsync(effectiveBranchId, cancellationToken);
+
         var expiring = products
-            .Where(p => p.ExpiryDateUtc.HasValue && p.ExpiryDateUtc.Value.Date <= cutoff && p.StockQuantity > 0)
-            .OrderBy(p => p.ExpiryDateUtc)
-            .Select(p => new ExpiringProductDto(
-                p.Id,
-                p.Name,
-                p.Sku,
-                p.BatchNumber,
-                p.ExpiryDateUtc!.Value,
-                p.StockQuantity,
-                p.Unit?.ShortName ?? string.Empty,
-                (int)(p.ExpiryDateUtc!.Value.Date - DateTime.UtcNow.Date).TotalDays))
+            .Where(p => p.ExpiryDateUtc.HasValue && p.ExpiryDateUtc.Value.Date <= cutoff)
+            .Select(p => new { Product = p, Stock = stockMap.GetValueOrDefault(p.Id)?.StockQuantity ?? 0m })
+            .Where(x => x.Stock > 0)
+            .OrderBy(x => x.Product.ExpiryDateUtc)
+            .Select(x => new ExpiringProductDto(
+                x.Product.Id,
+                x.Product.Name,
+                x.Product.Sku,
+                x.Product.BatchNumber,
+                x.Product.ExpiryDateUtc!.Value,
+                x.Stock,
+                x.Product.Unit?.ShortName ?? string.Empty,
+                (int)(x.Product.ExpiryDateUtc!.Value.Date - DateTime.UtcNow.Date).TotalDays))
             .ToList();
 
         return Ok(expiring);
     }
 
     [HttpPost("adjust")]
-    [Authorize(Roles = "Admin,Manager")]
+    [Authorize(Roles = "SuperAdmin,Admin,Manager")]
     public async Task<ActionResult<StockLedgerDto>> AdjustStock(
         [FromBody] StockAdjustmentRequest request,
         CancellationToken cancellationToken)
@@ -124,14 +145,34 @@ public class InventoryController : ControllerBase
                 return NotFound(new { message = "Product not found." });
             }
 
+            var bs = await _unitOfWork.BranchStocks.GetAsync(branchId, product.Id, cancellationToken);
+            var currentQty = bs?.StockQuantity ?? 0m;
             var delta = request.IsIncrease ? request.Quantity : -request.Quantity;
-            if (product.StockQuantity + delta < 0)
+
+            if (currentQty + delta < 0)
             {
                 await _unitOfWork.RollbackTransactionAsync(cancellationToken);
-                return BadRequest(new { message = "Insufficient stock for decrease adjustment." });
+                return BadRequest(new { message = $"Insufficient branch stock ({currentQty}) for decrease adjustment." });
             }
 
-            product.StockQuantity += delta;
+            if (bs is null)
+            {
+                bs = new BranchStock
+                {
+                    BranchId = branchId,
+                    ProductId = product.Id,
+                    StockQuantity = currentQty + delta,
+                    ReorderLevel = product.ReorderLevel
+                };
+                await _unitOfWork.BranchStocks.AddAsync(bs, cancellationToken);
+            }
+            else
+            {
+                bs.StockQuantity += delta;
+                _unitOfWork.BranchStocks.Update(bs);
+            }
+
+            product.StockQuantity = Math.Max(0, product.StockQuantity + delta);
             _unitOfWork.Products.Update(product);
 
             var refNumber = $"ADJ-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
@@ -143,7 +184,7 @@ public class InventoryController : ControllerBase
                     ? StockMovementType.AdjustmentIn
                     : StockMovementType.AdjustmentOut,
                 QuantityChange = delta,
-                BalanceAfter = product.StockQuantity,
+                BalanceAfter = bs.StockQuantity,
                 UnitCost = product.CostPrice,
                 ReferenceType = request.Reason.Trim(),
                 ReferenceNumber = refNumber,
@@ -155,7 +196,7 @@ public class InventoryController : ControllerBase
             await _unitOfWork.CommitTransactionAsync(cancellationToken);
 
             var barcodes = product.Barcodes.Select(b => b.Barcode).Append(product.PrimaryBarcode);
-            await _productCache.InvalidateBarcodesAsync(barcodes);
+            await _productCache.InvalidateBarcodesAsync(branchId, barcodes);
 
             return Ok(new StockLedgerDto(
                 ledger.Id,
@@ -177,5 +218,128 @@ public class InventoryController : ControllerBase
             await _unitOfWork.RollbackTransactionAsync(cancellationToken);
             throw;
         }
+    }
+
+    [HttpPost("transfer")]
+    [Authorize(Roles = "SuperAdmin,Admin,Manager")]
+    public async Task<IActionResult> TransferStock(
+        [FromBody] StockTransferRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (request.Quantity <= 0)
+        {
+            return BadRequest(new { message = "Transfer quantity must be greater than zero." });
+        }
+
+        if (request.FromBranchId == request.ToBranchId)
+        {
+            return BadRequest(new { message = "Source and destination branches must be different." });
+        }
+
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        {
+            return Unauthorized();
+        }
+
+        if (!User.IsInRole("SuperAdmin") && request.FromBranchId != ResolveBranchId(null))
+        {
+            return Forbid();
+        }
+
+        await _unitOfWork.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            var product = await _unitOfWork.Products.GetByIdWithDetailsAsync(request.ProductId, cancellationToken);
+            if (product is null)
+            {
+                await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+                return NotFound(new { message = "Product not found." });
+            }
+
+            var fromStock = await _unitOfWork.BranchStocks.GetAsync(request.FromBranchId, product.Id, cancellationToken);
+            if (fromStock is null || fromStock.StockQuantity < request.Quantity)
+            {
+                await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+                return BadRequest(new
+                {
+                    message = $"Insufficient stock in source branch (Available: {fromStock?.StockQuantity ?? 0})."
+                });
+            }
+
+            var toStock = await _unitOfWork.BranchStocks.GetAsync(request.ToBranchId, product.Id, cancellationToken);
+            if (toStock is null)
+            {
+                toStock = new BranchStock
+                {
+                    BranchId = request.ToBranchId,
+                    ProductId = product.Id,
+                    StockQuantity = request.Quantity,
+                    ReorderLevel = product.ReorderLevel
+                };
+                await _unitOfWork.BranchStocks.AddAsync(toStock, cancellationToken);
+            }
+            else
+            {
+                toStock.StockQuantity += request.Quantity;
+                _unitOfWork.BranchStocks.Update(toStock);
+            }
+
+            fromStock.StockQuantity -= request.Quantity;
+            _unitOfWork.BranchStocks.Update(fromStock);
+
+            var refNumber = $"TRF-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
+            await _unitOfWork.StockLedgers.AddAsync(new StockLedger
+            {
+                ProductId = product.Id,
+                BranchId = request.FromBranchId,
+                MovementType = StockMovementType.AdjustmentOut,
+                QuantityChange = -request.Quantity,
+                BalanceAfter = fromStock.StockQuantity,
+                UnitCost = product.CostPrice,
+                ReferenceType = "BranchTransferOut",
+                ReferenceNumber = refNumber,
+                Notes = request.Notes?.Trim() ?? "Transferred out to another branch",
+                CreatedByUserId = userId
+            }, cancellationToken);
+
+            await _unitOfWork.StockLedgers.AddAsync(new StockLedger
+            {
+                ProductId = product.Id,
+                BranchId = request.ToBranchId,
+                MovementType = StockMovementType.AdjustmentIn,
+                QuantityChange = request.Quantity,
+                BalanceAfter = toStock.StockQuantity,
+                UnitCost = product.CostPrice,
+                ReferenceType = "BranchTransferIn",
+                ReferenceNumber = refNumber,
+                Notes = request.Notes?.Trim() ?? "Transferred in from another branch",
+                CreatedByUserId = userId
+            }, cancellationToken);
+
+            await _unitOfWork.CommitTransactionAsync(cancellationToken);
+
+            var barcodes = product.Barcodes.Select(b => b.Barcode).Append(product.PrimaryBarcode).ToList();
+            await _productCache.InvalidateBarcodesAsync(request.FromBranchId, barcodes);
+            await _productCache.InvalidateBarcodesAsync(request.ToBranchId, barcodes);
+
+            return Ok(new { referenceNumber = refNumber, message = "Stock transferred successfully." });
+        }
+        catch
+        {
+            await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+            throw;
+        }
+    }
+
+    private Guid ResolveBranchId(Guid? requestedBranchId)
+    {
+        if (requestedBranchId.HasValue && User.IsInRole("SuperAdmin"))
+        {
+            return requestedBranchId.Value;
+        }
+
+        return Guid.TryParse(User.FindFirstValue("branchId"), out var branchId)
+            ? branchId
+            : Guid.Empty;
     }
 }

@@ -63,15 +63,15 @@ export class Part6Service {
   }
 
   // Reports & Dashboard
-  getDashboardSummary(days = 30): Observable<DashboardSummaryDto> {
-    return this.http.get<DashboardSummaryDto>(`${this.base}/reports/summary`, {
-      params: { days },
-    });
+  getDashboardSummary(days = 30, branchId?: string): Observable<DashboardSummaryDto> {
+    const params: Record<string, string | number> = { days };
+    if (branchId) params['branchId'] = branchId;
+    return this.http.get<DashboardSummaryDto>(`${this.base}/reports/summary`, { params });
   }
 
-  getZReport(take = 30): Observable<ZReportShiftDto[]> {
-    return this.http.get<ZReportShiftDto[]>(`${this.base}/reports/z-report`, {
-      params: { take },
-    });
+  getZReport(take = 30, branchId?: string): Observable<ZReportShiftDto[]> {
+    const params: Record<string, string | number> = { take };
+    if (branchId) params['branchId'] = branchId;
+    return this.http.get<ZReportShiftDto[]>(`${this.base}/reports/z-report`, { params });
   }
 }

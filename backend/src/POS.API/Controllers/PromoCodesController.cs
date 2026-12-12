@@ -63,7 +63,7 @@ public class PromoCodesController : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Roles = "Admin,Manager")]
+    [Authorize(Roles = "SuperAdmin,Admin,Manager")]
     public async Task<ActionResult<PromoCodeDto>> Create(
         [FromBody] SavePromoCodeRequest request,
         CancellationToken cancellationToken)

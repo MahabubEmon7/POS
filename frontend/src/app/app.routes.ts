@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { authGuard, guestGuard } from './core/guards/auth.guard';
 import { LoginComponent } from './features/auth/login.component';
+import { BranchesComponent } from './features/branches/branches.component';
 import { CategoriesComponent } from './features/catalog/categories.component';
 import { ProductsComponent } from './features/catalog/products.component';
 import { UnitsComponent } from './features/catalog/units.component';
@@ -40,6 +41,7 @@ export const routes: Routes = [
       { path: 'returns', component: ReturnsComponent },
       { path: 'reports', component: ReportsComponent },
       { path: 'users', component: UsersComponent },
+      { path: 'branches', component: BranchesComponent },
       { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
     ],
   },

@@ -50,7 +50,7 @@ public class ReturnsController : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Roles = "Admin,Manager")]
+    [Authorize(Roles = "SuperAdmin,Admin,Manager")]
     public async Task<ActionResult<SalesReturnDto>> Create(
         [FromBody] CreateSalesReturnRequest request,
         CancellationToken cancellationToken)
@@ -127,6 +127,24 @@ public class ReturnsController : ControllerBase
                 var product = await _unitOfWork.Products.GetByIdWithDetailsAsync(invItem.ProductId, cancellationToken);
                 if (product is not null)
                 {
+                    var bs = await _unitOfWork.BranchStocks.GetAsync(branchId, product.Id, cancellationToken);
+                    if (bs is null)
+                    {
+                        bs = new BranchStock
+                        {
+                            BranchId = branchId,
+                            ProductId = product.Id,
+                            StockQuantity = itemReq.Quantity,
+                            ReorderLevel = product.ReorderLevel
+                        };
+                        await _unitOfWork.BranchStocks.AddAsync(bs, cancellationToken);
+                    }
+                    else
+                    {
+                        bs.StockQuantity += itemReq.Quantity;
+                        _unitOfWork.BranchStocks.Update(bs);
+                    }
+
                     product.StockQuantity += itemReq.Quantity;
                     _unitOfWork.Products.Update(product);
 
@@ -136,7 +154,7 @@ public class ReturnsController : ControllerBase
                         BranchId = branchId,
                         MovementType = StockMovementType.ReturnIn,
                         QuantityChange = itemReq.Quantity,
-                        BalanceAfter = product.StockQuantity,
+                        BalanceAfter = bs.StockQuantity,
                         UnitCost = product.CostPrice,
                         ReferenceType = "SalesReturn",
                         ReferenceId = salesReturn.Id,
@@ -154,7 +172,7 @@ public class ReturnsController : ControllerBase
             await _unitOfWork.Returns.AddAsync(salesReturn, cancellationToken);
             await _unitOfWork.CommitTransactionAsync(cancellationToken);
 
-            await _productCache.InvalidateBarcodesAsync(barcodesToInvalidate);
+            await _productCache.InvalidateBarcodesAsync(branchId, barcodesToInvalidate);
 
             return Ok(new SalesReturnDto(
                 salesReturn.Id,

@@ -59,7 +59,9 @@ public class UserRepository : GenericRepository<User>, IUserRepository
         return await DbSet
             .AsNoTracking()
             .Include(u => u.Role)
-            .Where(u => !u.IsDeleted && u.IsActive && u.BranchId == branchId)
+            .Include(u => u.Branch)
+            .Where(u => !u.IsDeleted && u.BranchId == branchId)
+            .OrderBy(u => u.FullName)
             .ToListAsync(cancellationToken);
     }
 }

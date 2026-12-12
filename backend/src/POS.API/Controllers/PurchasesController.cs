@@ -10,7 +10,7 @@ namespace POS.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Roles = "Admin,Manager")]
+[Authorize(Roles = "SuperAdmin,Admin,Manager")]
 public class PurchasesController : ControllerBase
 {
     private readonly IUnitOfWork _unitOfWork;
@@ -110,6 +110,24 @@ public class PurchasesController : ControllerBase
                     LineTotal = lineTotal
                 });
 
+                var bs = await _unitOfWork.BranchStocks.GetAsync(branchId, product.Id, cancellationToken);
+                if (bs is null)
+                {
+                    bs = new BranchStock
+                    {
+                        BranchId = branchId,
+                        ProductId = product.Id,
+                        StockQuantity = itemReq.Quantity,
+                        ReorderLevel = product.ReorderLevel
+                    };
+                    await _unitOfWork.BranchStocks.AddAsync(bs, cancellationToken);
+                }
+                else
+                {
+                    bs.StockQuantity += itemReq.Quantity;
+                    _unitOfWork.BranchStocks.Update(bs);
+                }
+
                 product.StockQuantity += itemReq.Quantity;
                 product.CostPrice = itemReq.UnitCost;
                 _unitOfWork.Products.Update(product);
@@ -120,7 +138,7 @@ public class PurchasesController : ControllerBase
                     BranchId = branchId,
                     MovementType = StockMovementType.PurchaseIn,
                     QuantityChange = itemReq.Quantity,
-                    BalanceAfter = product.StockQuantity,
+                    BalanceAfter = bs.StockQuantity,
                     UnitCost = itemReq.UnitCost,
                     ReferenceType = "Purchase",
                     ReferenceId = purchase.Id,
@@ -139,7 +157,7 @@ public class PurchasesController : ControllerBase
             await _unitOfWork.Purchases.AddAsync(purchase, cancellationToken);
             await _unitOfWork.CommitTransactionAsync(cancellationToken);
 
-            await _productCache.InvalidateBarcodesAsync(barcodesToInvalidate);
+            await _productCache.InvalidateBarcodesAsync(branchId, barcodesToInvalidate);
 
             var created = await _unitOfWork.Purchases.GetByIdWithDetailsAsync(purchase.Id, cancellationToken);
             return CreatedAtAction(nameof(GetById), new { id = purchase.Id }, MapDto(created!));

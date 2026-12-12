@@ -9,7 +9,7 @@ namespace POS.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Roles = "Admin")]
+[Authorize(Roles = "SuperAdmin,Admin")]
 public class UsersController : ControllerBase
 {
     private readonly IUnitOfWork _unitOfWork;
@@ -21,10 +21,18 @@ public class UsersController : ControllerBase
         _passwordHasher = passwordHasher;
     }
 
+    private bool IsSuperAdmin => User.IsInRole("SuperAdmin");
+
+    private Guid CurrentBranchId =>
+        Guid.TryParse(User.FindFirstValue("branchId"), out var id) ? id : Guid.Empty;
+
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<UserDto>>> GetAll(CancellationToken cancellationToken)
     {
-        var users = await _unitOfWork.Users.GetAllWithDetailsAsync(cancellationToken);
+        var users = IsSuperAdmin
+            ? await _unitOfWork.Users.GetAllWithDetailsAsync(cancellationToken)
+            : await _unitOfWork.Users.GetActiveBranchUsersAsync(CurrentBranchId, cancellationToken);
+
         return Ok(users.Select(MapDto).ToList());
     }
 
@@ -34,9 +42,17 @@ public class UsersController : ControllerBase
         var roles = await _unitOfWork.Repository<Role>().GetAllAsync(cancellationToken);
         var branches = await _unitOfWork.Repository<Branch>().GetAllAsync(cancellationToken);
 
+        var filteredRoles = IsSuperAdmin
+            ? roles
+            : roles.Where(r => !string.Equals(r.Name, "SuperAdmin", StringComparison.OrdinalIgnoreCase));
+
+        var filteredBranches = IsSuperAdmin
+            ? branches.Where(b => b.IsActive)
+            : branches.Where(b => b.IsActive && b.Id == CurrentBranchId);
+
         return Ok(new UserLookupsDto(
-            roles.OrderBy(r => r.Name).Select(r => new RoleLookupDto(r.Id, r.Name, r.Description)).ToList(),
-            branches.Where(b => b.IsActive).OrderBy(b => b.Name).Select(b => new BranchLookupDto(b.Id, b.Name, b.Code)).ToList()));
+            filteredRoles.OrderBy(r => r.Name).Select(r => new RoleLookupDto(r.Id, r.Name, r.Description)).ToList(),
+            filteredBranches.OrderBy(b => b.Name).Select(b => new BranchLookupDto(b.Id, b.Name, b.Code)).ToList()));
     }
 
     [HttpPost]
@@ -57,6 +73,26 @@ public class UsersController : ControllerBase
             return BadRequest(new { message = "Password must be at least 6 characters." });
         }
 
+        var role = await _unitOfWork.Repository<Role>().GetByIdAsync(request.RoleId, cancellationToken);
+        var branch = await _unitOfWork.Repository<Branch>().GetByIdAsync(request.BranchId, cancellationToken);
+        if (role is null || branch is null)
+        {
+            return BadRequest(new { message = "Invalid role or branch selected." });
+        }
+
+        if (!IsSuperAdmin)
+        {
+            if (branch.Id != CurrentBranchId)
+            {
+                return Forbid();
+            }
+
+            if (string.Equals(role.Name, "SuperAdmin", StringComparison.OrdinalIgnoreCase))
+            {
+                return Forbid();
+            }
+        }
+
         var username = request.Username.Trim().ToLowerInvariant();
         var email = request.Email.Trim().ToLowerInvariant();
 
@@ -68,13 +104,6 @@ public class UsersController : ControllerBase
         if (await _unitOfWork.Users.ExistsAsync(u => u.Email.ToLower() == email, cancellationToken))
         {
             return Conflict(new { message = $"Email '{request.Email.Trim()}' is already registered." });
-        }
-
-        var role = await _unitOfWork.Repository<Role>().GetByIdAsync(request.RoleId, cancellationToken);
-        var branch = await _unitOfWork.Repository<Branch>().GetByIdAsync(request.BranchId, cancellationToken);
-        if (role is null || branch is null)
-        {
-            return BadRequest(new { message = "Invalid role or branch selected." });
         }
 
         var user = new User
@@ -102,10 +131,30 @@ public class UsersController : ControllerBase
         [FromBody] UpdateUserRequest request,
         CancellationToken cancellationToken)
     {
-        var user = await _unitOfWork.Users.GetByIdAsync(id, cancellationToken);
+        var user = await _unitOfWork.Users.GetByIdWithDetailsAsync(id, cancellationToken);
         if (user is null)
         {
             return NotFound();
+        }
+
+        var targetRole = await _unitOfWork.Repository<Role>().GetByIdAsync(request.RoleId, cancellationToken);
+        if (targetRole is null)
+        {
+            return BadRequest(new { message = "Invalid role selected." });
+        }
+
+        if (!IsSuperAdmin)
+        {
+            if (user.BranchId != CurrentBranchId || request.BranchId != CurrentBranchId)
+            {
+                return Forbid();
+            }
+
+            if (string.Equals(user.Role.Name, "SuperAdmin", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(targetRole.Name, "SuperAdmin", StringComparison.OrdinalIgnoreCase))
+            {
+                return Forbid();
+            }
         }
 
         if (string.IsNullOrWhiteSpace(request.FullName) || string.IsNullOrWhiteSpace(request.Email))
@@ -155,10 +204,17 @@ public class UsersController : ControllerBase
             return BadRequest(new { message = "You cannot delete your own active account." });
         }
 
-        var user = await _unitOfWork.Users.GetByIdAsync(id, cancellationToken);
+        var user = await _unitOfWork.Users.GetByIdWithDetailsAsync(id, cancellationToken);
         if (user is null)
         {
             return NotFound();
+        }
+
+        if (!IsSuperAdmin &&
+            (user.BranchId != CurrentBranchId ||
+             string.Equals(user.Role.Name, "SuperAdmin", StringComparison.OrdinalIgnoreCase)))
+        {
+            return Forbid();
         }
 
         _unitOfWork.Users.Remove(user);

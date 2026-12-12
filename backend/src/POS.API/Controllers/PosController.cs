@@ -171,12 +171,15 @@ public class PosController : ControllerBase
                     return BadRequest(new { message = $"Product {itemReq.ProductId} is unavailable." });
                 }
 
-                if (product.StockQuantity < itemReq.Quantity)
+                var bs = await _unitOfWork.BranchStocks.GetAsync(branchId, product.Id, cancellationToken);
+                var availableStock = bs?.StockQuantity ?? 0m;
+
+                if (availableStock < itemReq.Quantity)
                 {
                     await _unitOfWork.RollbackTransactionAsync(cancellationToken);
                     return BadRequest(new
                     {
-                        message = $"Insufficient stock for '{product.Name}'. Available: {product.StockQuantity}."
+                        message = $"Insufficient stock for '{product.Name}'. Available in this branch: {availableStock}."
                     });
                 }
 
@@ -202,7 +205,10 @@ public class PosController : ControllerBase
                     LineTotal = lineTotal
                 });
 
-                product.StockQuantity -= itemReq.Quantity;
+                bs!.StockQuantity -= itemReq.Quantity;
+                _unitOfWork.BranchStocks.Update(bs);
+
+                product.StockQuantity = Math.Max(0, product.StockQuantity - itemReq.Quantity);
                 _unitOfWork.Products.Update(product);
 
                 await _unitOfWork.StockLedgers.AddAsync(new StockLedger
@@ -211,7 +217,7 @@ public class PosController : ControllerBase
                     BranchId = branchId,
                     MovementType = StockMovementType.SaleOut,
                     QuantityChange = -itemReq.Quantity,
-                    BalanceAfter = product.StockQuantity,
+                    BalanceAfter = bs.StockQuantity,
                     UnitCost = product.CostPrice,
                     ReferenceType = "Sale",
                     ReferenceId = invoice.Id,
@@ -329,7 +335,7 @@ public class PosController : ControllerBase
             await _unitOfWork.Sales.AddAsync(invoice, cancellationToken);
             await _unitOfWork.CommitTransactionAsync(cancellationToken);
 
-            await _productCache.InvalidateBarcodesAsync(barcodesToInvalidate);
+            await _productCache.InvalidateBarcodesAsync(branchId, barcodesToInvalidate);
 
             var saved = await _unitOfWork.Sales.GetByIdWithDetailsAsync(invoice.Id, cancellationToken);
             return CreatedAtAction(nameof(GetInvoice), new { id = invoice.Id }, MapInvoiceDto(saved!));

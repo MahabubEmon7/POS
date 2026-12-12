@@ -23,8 +23,7 @@ public static class DependencyInjection
             ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is missing.");
 
         services.AddDbContext<PosDbContext>(options =>
-            options.UseSqlServer(sqlConnection, sqlOptions =>
-                sqlOptions.EnableRetryOnFailure(maxRetryCount: 3)));
+            options.UseSqlServer(sqlConnection));
 
         services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
         services.AddScoped<IUserRepository, UserRepository>();
@@ -38,6 +37,7 @@ public static class DependencyInjection
         services.AddScoped<ISalesRepository, SalesRepository>();
         services.AddScoped<ICustomerRepository, CustomerRepository>();
         services.AddScoped<ISalesReturnRepository, SalesReturnRepository>();
+        services.AddScoped<IBranchStockRepository, BranchStockRepository>();
         services.AddScoped<IReportRepository, ReportRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 

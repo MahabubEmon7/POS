@@ -25,6 +25,7 @@ public class UnitOfWork : IUnitOfWork
     private ISalesRepository? _sales;
     private ICustomerRepository? _customers;
     private ISalesReturnRepository? _returns;
+    private IBranchStockRepository? _branchStocks;
 
     public UnitOfWork(PosDbContext context)
     {
@@ -42,6 +43,7 @@ public class UnitOfWork : IUnitOfWork
     public ISalesRepository Sales => _sales ??= new SalesRepository(_context);
     public ICustomerRepository Customers => _customers ??= new CustomerRepository(_context);
     public ISalesReturnRepository Returns => _returns ??= new SalesReturnRepository(_context);
+    public IBranchStockRepository BranchStocks => _branchStocks ??= new BranchStockRepository(_context);
 
     public IGenericRepository<T> Repository<T>() where T : BaseEntity
     {

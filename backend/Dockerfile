@@ -8,7 +8,7 @@ COPY src/POS.Application/POS.Application.csproj src/POS.Application/
 COPY src/POS.Infrastructure/POS.Infrastructure.csproj src/POS.Infrastructure/
 COPY src/POS.API/POS.API.csproj src/POS.API/
 
-RUN dotnet restore
+RUN dotnet restore src/POS.API/POS.API.csproj
 
 # Copy full source and publish
 COPY src/ src/

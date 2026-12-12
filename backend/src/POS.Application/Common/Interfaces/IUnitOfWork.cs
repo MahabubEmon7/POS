@@ -18,6 +18,7 @@ public interface IUnitOfWork : IDisposable
     ISalesRepository Sales { get; }
     ICustomerRepository Customers { get; }
     ISalesReturnRepository Returns { get; }
+    IBranchStockRepository BranchStocks { get; }
 
     IGenericRepository<T> Repository<T>() where T : BaseEntity;
 

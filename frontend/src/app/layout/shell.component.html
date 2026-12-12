@@ -21,9 +21,12 @@
       <a routerLink="/customers" routerLinkActive="active">Customers &amp; Due</a>
       <a routerLink="/returns" routerLinkActive="active">Sales &amp; Returns</a>
       <a routerLink="/reports" routerLinkActive="active">Reports &amp; Z-Report</a>
-      @if (authService.user()?.role === 'Admin') {
+      @if (authService.user()?.role === 'SuperAdmin' || authService.user()?.role === 'Admin') {
         <span class="nav-section">Administration</span>
         <a routerLink="/users" routerLinkActive="active">Users &amp; Roles</a>
+        @if (authService.user()?.role === 'SuperAdmin') {
+          <a routerLink="/branches" routerLinkActive="active">Branches &amp; Transfer</a>
+        }
       }
     </nav>
   </aside>

@@ -36,6 +36,11 @@ public class ReportRepository : IReportRepository
 
         var invoiceIds = periodInvoices.Select(i => i.Id).ToList();
 
+        var branchStockMap = await _context.BranchStocks
+            .AsNoTracking()
+            .Where(bs => !bs.IsDeleted && bs.BranchId == branchId)
+            .ToDictionaryAsync(bs => bs.ProductId, cancellationToken);
+
         var soldItems = await _context.SalesInvoiceItems
             .AsNoTracking()
             .Where(it => invoiceIds.Contains(it.SalesInvoiceId))
@@ -51,7 +56,6 @@ public class ReportRepository : IReportRepository
                     it.Quantity,
                     it.LineTotal,
                     Cost = p.CostPrice * it.Quantity,
-                    CurrentStock = p.StockQuantity,
                     UnitShortName = p.Unit.ShortName
                 })
             .ToListAsync(cancellationToken);
@@ -102,9 +106,7 @@ public class ReportRepository : IReportRepository
             .Where(c => !c.IsDeleted && c.CurrentDue > 0)
             .SumAsync(c => c.CurrentDue, cancellationToken);
 
-        var lowStockCount = await _context.Products
-            .AsNoTracking()
-            .CountAsync(p => !p.IsDeleted && p.IsActive && p.StockQuantity <= p.ReorderLevel, cancellationToken);
+        var lowStockCount = branchStockMap.Values.Count(bs => bs.StockQuantity <= bs.ReorderLevel);
 
         var dailySales = periodInvoices
             .GroupBy(i => i.SoldAtUtc.Date)
@@ -114,14 +116,14 @@ public class ReportRepository : IReportRepository
             .ToList();
 
         var topProducts = soldItems
-            .GroupBy(x => new { x.ProductId, x.ProductName, x.Sku, x.CurrentStock, x.UnitShortName })
+            .GroupBy(x => new { x.ProductId, x.ProductName, x.Sku, x.UnitShortName })
             .Select(g => new TopProductDto(
                 g.Key.ProductId,
                 g.Key.ProductName,
                 g.Key.Sku,
                 g.Sum(x => x.Quantity),
                 g.Sum(x => x.LineTotal),
-                g.Key.CurrentStock,
+                branchStockMap.GetValueOrDefault(g.Key.ProductId)?.StockQuantity ?? 0m,
                 g.Key.UnitShortName))
             .OrderByDescending(t => t.QuantitySold)
             .Take(50)
