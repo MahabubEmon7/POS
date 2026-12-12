@@ -21,6 +21,8 @@ public class UnitOfWork : IUnitOfWork
     private ISupplierRepository? _suppliers;
     private IPurchaseRepository? _purchases;
     private IStockLedgerRepository? _stockLedgers;
+    private IShiftRepository? _shifts;
+    private ISalesRepository? _sales;
 
     public UnitOfWork(PosDbContext context)
     {
@@ -34,6 +36,8 @@ public class UnitOfWork : IUnitOfWork
     public ISupplierRepository Suppliers => _suppliers ??= new SupplierRepository(_context);
     public IPurchaseRepository Purchases => _purchases ??= new PurchaseRepository(_context);
     public IStockLedgerRepository StockLedgers => _stockLedgers ??= new StockLedgerRepository(_context);
+    public IShiftRepository Shifts => _shifts ??= new ShiftRepository(_context);
+    public ISalesRepository Sales => _sales ??= new SalesRepository(_context);
 
     public IGenericRepository<T> Repository<T>() where T : BaseEntity
     {

@@ -8,6 +8,7 @@ import { DashboardComponent } from './features/dashboard/dashboard.component';
 import { InventoryComponent } from './features/inventory/inventory.component';
 import { PurchasesComponent } from './features/inventory/purchases.component';
 import { SuppliersComponent } from './features/inventory/suppliers.component';
+import { PosTerminalComponent } from './features/pos/pos-terminal.component';
 import { ShellComponent } from './layout/shell.component';
 
 export const routes: Routes = [
@@ -22,6 +23,7 @@ export const routes: Routes = [
     canActivate: [authGuard],
     children: [
       { path: 'dashboard', component: DashboardComponent },
+      { path: 'pos', component: PosTerminalComponent },
       { path: 'products', component: ProductsComponent },
       { path: 'categories', component: CategoriesComponent },
       { path: 'units', component: UnitsComponent },

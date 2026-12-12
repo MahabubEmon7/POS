@@ -1,0 +1,411 @@
+import { DatePipe, DecimalPipe } from '@angular/common';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ProductDto } from '../../core/models/catalog.models';
+import {
+  CheckoutPaymentRequest,
+  HoldCartDto,
+  SalesInvoiceDto,
+  ShiftDto,
+} from '../../core/models/pos.models';
+import { CatalogService } from '../../core/services/catalog.service';
+import { PosService } from '../../core/services/pos.service';
+
+export interface CartLine {
+  productId: string;
+  productName: string;
+  sku: string;
+  primaryBarcode: string;
+  unitPrice: number;
+  taxRatePercent: number;
+  stockQuantity: number;
+  quantity: number;
+  discountAmount: number;
+}
+
+@Component({
+  selector: 'app-pos-terminal',
+  imports: [FormsModule, DecimalPipe, DatePipe],
+  templateUrl: './pos-terminal.component.html',
+  styleUrl: './pos-terminal.component.scss',
+})
+export class PosTerminalComponent implements OnInit {
+  private readonly posService = inject(PosService);
+  private readonly catalogService = inject(CatalogService);
+
+  // Shift state
+  readonly currentShift = signal<ShiftDto | null>(null);
+  readonly shiftLoading = signal(true);
+  counterName = 'Counter-1';
+  openingCash = 0;
+  readonly showCloseShiftModal = signal(false);
+  closingCash = 0;
+  closeNotes = '';
+
+  // Catalog & Barcode
+  barcodeInput = '';
+  productSearch = '';
+  readonly products = signal<ProductDto[]>([]);
+  readonly filteredProducts = computed(() => {
+    const q = this.productSearch.trim().toLowerCase();
+    const list = this.products();
+    if (!q) return list.slice(0, 24);
+    return list
+      .filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.sku.toLowerCase().includes(q) ||
+          p.primaryBarcode.toLowerCase().includes(q)
+      )
+      .slice(0, 24);
+  });
+
+  // Cart
+  readonly cart = signal<CartLine[]>([]);
+  customerName = '';
+  customerPhone = '';
+  billDiscount = 0;
+
+  // Split payments
+  readonly payments = signal<CheckoutPaymentRequest[]>([
+    { method: 'Cash', amount: 0, reference: '' },
+  ]);
+
+  // Hold / Recall (Redis)
+  readonly heldCarts = signal<HoldCartDto[]>([]);
+  readonly showHoldModal = signal(false);
+
+  // Receipt
+  readonly lastInvoice = signal<SalesInvoiceDto | null>(null);
+  readonly showReceiptModal = signal(false);
+
+  // UI feedback
+  readonly isProcessing = signal(false);
+  readonly errorMessage = signal<string | null>(null);
+
+  // Computed totals
+  readonly subTotal = computed(() =>
+    this.cart().reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
+  );
+
+  readonly taxTotal = computed(() =>
+    this.cart().reduce((sum, item) => {
+      const taxable = Math.max(0, item.unitPrice * item.quantity - item.discountAmount);
+      return sum + Math.round(taxable * (item.taxRatePercent / 100) * 100) / 100;
+    }, 0)
+  );
+
+  readonly grandTotal = computed(() => {
+    const itemDiscounts = this.cart().reduce((sum, i) => sum + i.discountAmount, 0);
+    return Math.max(
+      0,
+      Math.round((this.subTotal() - itemDiscounts - Number(this.billDiscount || 0) + this.taxTotal()) * 100) / 100
+    );
+  });
+
+  readonly totalPaid = computed(() =>
+    this.payments().reduce((sum, p) => sum + Number(p.amount || 0), 0)
+  );
+
+  readonly changeAmount = computed(() =>
+    Math.max(0, Math.round((this.totalPaid() - this.grandTotal()) * 100) / 100)
+  );
+
+  ngOnInit(): void {
+    this.loadShift();
+    this.loadProducts();
+    this.loadHeldCarts();
+  }
+
+  loadShift(): void {
+    this.shiftLoading.set(true);
+    this.posService.getCurrentShift().subscribe({
+      next: (s) => {
+        this.currentShift.set(s);
+        this.shiftLoading.set(false);
+      },
+      error: () => {
+        this.currentShift.set(null);
+        this.shiftLoading.set(false);
+      },
+    });
+  }
+
+  loadProducts(): void {
+    this.catalogService.searchProducts(undefined, undefined).subscribe({
+      next: (list) => this.products.set(list.filter((p) => p.isActive)),
+    });
+  }
+
+  loadHeldCarts(): void {
+    this.posService.getHeldCarts().subscribe({
+      next: (list) => this.heldCarts.set(list),
+    });
+  }
+
+  openShift(): void {
+    this.errorMessage.set(null);
+    this.posService
+      .openShift({
+        counterName: this.counterName || 'Counter-1',
+        openingCash: Number(this.openingCash || 0),
+      })
+      .subscribe({
+        next: (s) => this.currentShift.set(s),
+        error: (err) => this.errorMessage.set(err?.error?.message ?? 'Failed to open shift.'),
+      });
+  }
+
+  openCloseShiftModal(): void {
+    this.posService.getCurrentShift().subscribe({
+      next: (s) => {
+        this.currentShift.set(s);
+        this.closingCash = s?.expectedCash ?? 0;
+        this.closeNotes = '';
+        this.showCloseShiftModal.set(true);
+      },
+    });
+  }
+
+  confirmCloseShift(): void {
+    this.posService
+      .closeShift({
+        closingCash: Number(this.closingCash || 0),
+        notes: this.closeNotes || null,
+      })
+      .subscribe({
+        next: () => {
+          this.showCloseShiftModal.set(false);
+          this.currentShift.set(null);
+          this.clearCart();
+        },
+        error: (err) => this.errorMessage.set(err?.error?.message ?? 'Failed to close shift.'),
+      });
+  }
+
+  scanBarcode(): void {
+    const code = this.barcodeInput.trim();
+    if (!code) return;
+
+    this.errorMessage.set(null);
+    this.catalogService.getProductByBarcode(code).subscribe({
+      next: (product) => {
+        this.addProductToCart(product);
+        this.barcodeInput = '';
+      },
+      error: (err) => {
+        this.errorMessage.set(err?.error?.message ?? `Barcode '${code}' not found.`);
+        this.barcodeInput = '';
+      },
+    });
+  }
+
+  addProductToCart(product: ProductDto): void {
+    this.errorMessage.set(null);
+    if (product.stockQuantity <= 0) {
+      this.errorMessage.set(`'${product.name}' is out of stock!`);
+      return;
+    }
+
+    const existing = this.cart().find((c) => c.productId === product.id);
+    if (existing) {
+      if (existing.quantity + 1 > product.stockQuantity) {
+        this.errorMessage.set(`Only ${product.stockQuantity} in stock for '${product.name}'.`);
+        return;
+      }
+      this.cart.update((lines) =>
+        lines.map((l) =>
+          l.productId === product.id ? { ...l, quantity: l.quantity + 1 } : l
+        )
+      );
+    } else {
+      this.cart.update((lines) => [
+        ...lines,
+        {
+          productId: product.id,
+          productName: product.name,
+          sku: product.sku,
+          primaryBarcode: product.primaryBarcode,
+          unitPrice: product.sellingPrice,
+          taxRatePercent: product.taxRatePercent,
+          stockQuantity: product.stockQuantity,
+          quantity: 1,
+          discountAmount: 0,
+        },
+      ]);
+    }
+
+    this.syncSinglePaymentIfExact();
+  }
+
+  updateQty(productId: string, delta: number): void {
+    this.errorMessage.set(null);
+    this.cart.update((lines) =>
+      lines
+        .map((l) => {
+          if (l.productId !== productId) return l;
+          const nextQty = l.quantity + delta;
+          if (nextQty <= 0) return null;
+          if (nextQty > l.stockQuantity) {
+            this.errorMessage.set(`Max stock is ${l.stockQuantity} for '${l.productName}'.`);
+            return l;
+          }
+          return { ...l, quantity: nextQty };
+        })
+        .filter((x): x is CartLine => x !== null)
+    );
+    this.syncSinglePaymentIfExact();
+  }
+
+  removeLine(productId: string): void {
+    this.cart.update((lines) => lines.filter((l) => l.productId !== productId));
+    this.syncSinglePaymentIfExact();
+  }
+
+  clearCart(): void {
+    this.cart.set([]);
+    this.customerName = '';
+    this.customerPhone = '';
+    this.billDiscount = 0;
+    this.payments.set([{ method: 'Cash', amount: 0, reference: '' }]);
+  }
+
+  addPaymentRow(): void {
+    const remaining = Math.max(0, Math.round((this.grandTotal() - this.totalPaid()) * 100) / 100);
+    this.payments.update((rows) => [
+      ...rows,
+      { method: 'Bkash', amount: remaining, reference: '' },
+    ]);
+  }
+
+  removePaymentRow(index: number): void {
+    if (this.payments().length === 1) return;
+    this.payments.update((rows) => rows.filter((_, i) => i !== index));
+  }
+
+  fillExactCash(): void {
+    this.payments.set([{ method: 'Cash', amount: this.grandTotal(), reference: '' }]);
+  }
+
+  private syncSinglePaymentIfExact(): void {
+    if (this.payments().length === 1) {
+      this.payments.update((rows) => [{ ...rows[0], amount: this.grandTotal() }]);
+    }
+  }
+
+  holdCurrentCart(): void {
+    if (this.cart().length === 0) return;
+    const label = prompt('Enter a label for this held cart (optional):') ?? '';
+
+    this.posService
+      .holdCart({
+        label: label || null,
+        customerName: this.customerName || null,
+        discountAmount: Number(this.billDiscount || 0),
+        items: this.cart().map((c) => ({
+          productId: c.productId,
+          productName: c.productName,
+          sku: c.sku,
+          primaryBarcode: c.primaryBarcode,
+          unitPrice: c.unitPrice,
+          taxRatePercent: c.taxRatePercent,
+          quantity: c.quantity,
+          discountAmount: c.discountAmount,
+        })),
+      })
+      .subscribe({
+        next: () => {
+          this.clearCart();
+          this.loadHeldCarts();
+        },
+        error: (err) => this.errorMessage.set(err?.error?.message ?? 'Failed to hold cart.'),
+      });
+  }
+
+  recallCart(held: HoldCartDto): void {
+    this.cart.set(
+      held.items.map((i) => ({
+        productId: i.productId,
+        productName: i.productName,
+        sku: i.sku,
+        primaryBarcode: i.primaryBarcode,
+        unitPrice: i.unitPrice,
+        taxRatePercent: i.taxRatePercent,
+        stockQuantity: 999999,
+        quantity: i.quantity,
+        discountAmount: i.discountAmount,
+      }))
+    );
+    this.customerName = held.customerName ?? '';
+    this.billDiscount = held.discountAmount;
+    this.syncSinglePaymentIfExact();
+    this.showHoldModal.set(false);
+
+    this.posService.deleteHeldCart(held.holdId).subscribe({
+      next: () => this.loadHeldCarts(),
+    });
+  }
+
+  discardHeldCart(holdId: string): void {
+    this.posService.deleteHeldCart(holdId).subscribe({
+      next: () => this.loadHeldCarts(),
+    });
+  }
+
+  completeCheckout(): void {
+    if (this.cart().length === 0) {
+      this.errorMessage.set('Cart is empty.');
+      return;
+    }
+
+    const validPayments = this.payments().filter((p) => Number(p.amount) > 0);
+    if (validPayments.length === 0) {
+      this.errorMessage.set('Enter payment amount.');
+      return;
+    }
+
+    if (this.totalPaid() < this.grandTotal()) {
+      this.errorMessage.set('Paid amount is less than total.');
+      return;
+    }
+
+    this.isProcessing.set(true);
+    this.errorMessage.set(null);
+
+    this.posService
+      .checkout({
+        customerName: this.customerName || null,
+        customerPhone: this.customerPhone || null,
+        discountAmount: Number(this.billDiscount || 0),
+        notes: null,
+        items: this.cart().map((c) => ({
+          productId: c.productId,
+          quantity: c.quantity,
+          discountAmount: c.discountAmount,
+        })),
+        payments: validPayments.map((p) => ({
+          method: p.method,
+          amount: Number(p.amount),
+          reference: p.reference || null,
+        })),
+      })
+      .subscribe({
+        next: (invoice) => {
+          this.isProcessing.set(false);
+          this.lastInvoice.set(invoice);
+          this.showReceiptModal.set(true);
+          this.clearCart();
+          this.loadProducts();
+          this.loadShift();
+        },
+        error: (err) => {
+          this.isProcessing.set(false);
+          this.errorMessage.set(err?.error?.message ?? 'Checkout failed.');
+        },
+      });
+  }
+
+  printReceipt(): void {
+    window.print();
+  }
+}

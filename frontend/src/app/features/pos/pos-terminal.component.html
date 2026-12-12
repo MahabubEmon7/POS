@@ -1,0 +1,324 @@
+@if (shiftLoading()) {
+  <div class="center-card">Checking active shift...</div>
+} @else if (!currentShift()) {
+  <div class="center-card">
+    <div class="shift-open-box">
+      <h2>Open POS Shift</h2>
+      <p>Enter your counter name and opening cash drawer balance to start billing.</p>
+
+      @if (errorMessage()) {
+        <div class="alert-error">{{ errorMessage() }}</div>
+      }
+
+      <div class="field">
+        <label>Counter / Register</label>
+        <input type="text" [(ngModel)]="counterName" placeholder="Counter-1" />
+      </div>
+      <div class="field">
+        <label>Opening Cash</label>
+        <input type="number" min="0" step="0.01" [(ngModel)]="openingCash" />
+      </div>
+
+      <button type="button" class="btn-primary full" (click)="openShift()">
+        Open Shift &amp; Start Billing
+      </button>
+    </div>
+  </div>
+} @else {
+  <div class="pos-topbar">
+    <div class="shift-info">
+      <span class="badge-live">SHIFT OPEN</span>
+      <strong>{{ currentShift()!.counterName }}</strong>
+      <span>&middot; Opening: {{ currentShift()!.openingCash | number: '1.2-2' }}</span>
+      <span>&middot; Expected Cash: <strong>{{ currentShift()!.expectedCash | number: '1.2-2' }}</strong></span>
+    </div>
+
+    <div class="pos-actions">
+      <button type="button" class="btn-secondary" (click)="showHoldModal.set(true)">
+        Held Carts ({{ heldCarts().length }})
+      </button>
+      <button type="button" class="btn-danger-outline" (click)="openCloseShiftModal()">
+        Close Shift
+      </button>
+    </div>
+  </div>
+
+  @if (errorMessage()) {
+    <div class="alert-error">{{ errorMessage() }}</div>
+  }
+
+  <div class="pos-grid">
+    <!-- Left: Barcode Scanner + Quick Products -->
+    <div class="left-pane">
+      <div class="scan-bar">
+        <input
+          type="text"
+          [(ngModel)]="barcodeInput"
+          (keyup.enter)="scanBarcode()"
+          placeholder="Scan barcode & press Enter..."
+          autofocus
+        />
+        <button type="button" class="btn-primary" (click)="scanBarcode()">Scan</button>
+      </div>
+
+      <div class="search-bar">
+        <input
+          type="text"
+          [(ngModel)]="productSearch"
+          placeholder="Quick search product by name or SKU..."
+        />
+      </div>
+
+      <div class="product-tiles">
+        @for (p of filteredProducts(); track p.id) {
+          <button
+            type="button"
+            class="tile"
+            [disabled]="p.stockQuantity <= 0"
+            (click)="addProductToCart(p)"
+          >
+            <div class="tile-name">{{ p.name }}</div>
+            <div class="tile-meta">
+              <span class="price">{{ p.sellingPrice | number: '1.2-2' }}</span>
+              <span class="stock" [class.out]="p.stockQuantity <= 0">
+                {{ p.stockQuantity }} {{ p.unitShortName }}
+              </span>
+            </div>
+          </button>
+        }
+      </div>
+    </div>
+
+    <!-- Right: Cart & Split Payment -->
+    <div class="right-pane">
+      <div class="customer-row">
+        <input type="text" [(ngModel)]="customerName" placeholder="Customer Name (Walk-in)" />
+        <input type="text" [(ngModel)]="customerPhone" placeholder="Phone (optional)" />
+      </div>
+
+      <div class="cart-items">
+        @for (line of cart(); track line.productId) {
+          <div class="cart-line">
+            <div class="line-info">
+              <div class="line-name">{{ line.productName }}</div>
+              <div class="line-sub">
+                {{ line.unitPrice | number: '1.2-2' }}
+                @if (line.taxRatePercent > 0) {
+                  <span>+ {{ line.taxRatePercent }}% VAT</span>
+                }
+              </div>
+            </div>
+            <div class="qty-controls">
+              <button type="button" (click)="updateQty(line.productId, -1)">-</button>
+              <span>{{ line.quantity }}</span>
+              <button type="button" (click)="updateQty(line.productId, 1)">+</button>
+            </div>
+            <div class="line-total">
+              {{ line.unitPrice * line.quantity | number: '1.2-2' }}
+            </div>
+            <button type="button" class="remove-btn" (click)="removeLine(line.productId)">&times;</button>
+          </div>
+        } @empty {
+          <div class="cart-empty">Scan a barcode or click a product to start billing</div>
+        }
+      </div>
+
+      <div class="totals-box">
+        <div class="tot-row">
+          <span>SubTotal</span>
+          <span>{{ subTotal() | number: '1.2-2' }}</span>
+        </div>
+        <div class="tot-row">
+          <span>Discount</span>
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            [(ngModel)]="billDiscount"
+            class="discount-input"
+          />
+        </div>
+        <div class="tot-row">
+          <span>VAT / Tax</span>
+          <span>{{ taxTotal() | number: '1.2-2' }}</span>
+        </div>
+        <div class="tot-row grand">
+          <span>Grand Total</span>
+          <span>{{ grandTotal() | number: '1.2-2' }}</span>
+        </div>
+      </div>
+
+      <!-- Split Payments -->
+      <div class="payments-box">
+        <div class="pay-header">
+          <span>Payments</span>
+          <div class="pay-links">
+            <button type="button" class="btn-link" (click)="fillExactCash()">Exact Cash</button>
+            <button type="button" class="btn-link" (click)="addPaymentRow()">+ Split</button>
+          </div>
+        </div>
+
+        @for (pay of payments(); track $index) {
+          <div class="pay-row">
+            <select [(ngModel)]="pay.method">
+              <option value="Cash">Cash</option>
+              <option value="Card">Card</option>
+              <option value="Bkash">bKash</option>
+              <option value="Nagad">Nagad</option>
+              <option value="Rocket">Rocket</option>
+              <option value="Other">Other</option>
+            </select>
+            <input type="number" min="0" step="0.01" [(ngModel)]="pay.amount" placeholder="Amount" />
+            <input type="text" [(ngModel)]="pay.reference" placeholder="Ref #" />
+            @if (payments().length > 1) {
+              <button type="button" class="remove-btn" (click)="removePaymentRow($index)">&times;</button>
+            }
+          </div>
+        }
+
+        <div class="change-row">
+          <span>Paid: <strong>{{ totalPaid() | number: '1.2-2' }}</strong></span>
+          <span>Change: <strong>{{ changeAmount() | number: '1.2-2' }}</strong></span>
+        </div>
+      </div>
+
+      <div class="checkout-actions">
+        <button
+          type="button"
+          class="btn-secondary"
+          [disabled]="cart().length === 0"
+          (click)="holdCurrentCart()"
+        >
+          Hold Cart
+        </button>
+        <button
+          type="button"
+          class="btn-primary checkout-btn"
+          [disabled]="isProcessing() || cart().length === 0"
+          (click)="completeCheckout()"
+        >
+          {{ isProcessing() ? 'Processing...' : 'Complete Sale & Print' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Held Carts Modal (Redis) -->
+@if (showHoldModal()) {
+  <div class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Held Carts (Redis)</h3>
+        <button type="button" class="close-btn" (click)="showHoldModal.set(false)">&times;</button>
+      </div>
+      @for (h of heldCarts(); track h.holdId) {
+        <div class="held-item">
+          <div>
+            <strong>{{ h.label }}</strong>
+            <div class="sub">{{ h.items.length }} item(s) &middot; {{ h.heldAtUtc | date: 'shortTime' }}</div>
+          </div>
+          <div class="held-actions">
+            <button type="button" class="btn-primary" (click)="recallCart(h)">Recall</button>
+            <button type="button" class="btn-secondary" (click)="discardHeldCart(h.holdId)">Discard</button>
+          </div>
+        </div>
+      } @empty {
+        <p class="empty-text">No held carts in Redis.</p>
+      }
+    </div>
+  </div>
+}
+
+<!-- Close Shift Modal -->
+@if (showCloseShiftModal() && currentShift()) {
+  <div class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Close Shift ({{ currentShift()!.counterName }})</h3>
+        <button type="button" class="close-btn" (click)="showCloseShiftModal.set(false)">&times;</button>
+      </div>
+      <div class="shift-summary">
+        <div>Opening Cash: <strong>{{ currentShift()!.openingCash | number: '1.2-2' }}</strong></div>
+        <div>Expected Cash: <strong>{{ currentShift()!.expectedCash | number: '1.2-2' }}</strong></div>
+      </div>
+      <div class="field">
+        <label>Actual Closing Cash *</label>
+        <input type="number" min="0" step="0.01" [(ngModel)]="closingCash" />
+      </div>
+      <div class="field">
+        <label>Notes</label>
+        <input type="text" [(ngModel)]="closeNotes" placeholder="Optional shift closing note" />
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" (click)="showCloseShiftModal.set(false)">Cancel</button>
+        <button type="button" class="btn-primary" (click)="confirmCloseShift()">Confirm Close Shift</button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- 80mm Thermal Receipt Modal -->
+@if (showReceiptModal() && lastInvoice(); as inv) {
+  <div class="modal-backdrop receipt-backdrop">
+    <div class="modal receipt-modal">
+      <div class="modal-header no-print">
+        <h3>Sale Complete</h3>
+        <button type="button" class="close-btn" (click)="showReceiptModal.set(false)">&times;</button>
+      </div>
+
+      <div id="thermal-receipt" class="thermal-80mm">
+        <div class="r-center">
+          <div class="r-title">{{ inv.branchName }}</div>
+          <div class="r-sub">Enterprise POS Receipt</div>
+          <div class="r-sub">{{ inv.invoiceNumber }}</div>
+          <div class="r-sub">{{ inv.soldAtUtc | date: 'short' }}</div>
+          <div class="r-sub">Cashier: {{ inv.cashierName }} ({{ inv.counterName }})</div>
+          @if (inv.customerName) {
+            <div class="r-sub">Customer: {{ inv.customerName }}</div>
+          }
+        </div>
+        <div class="r-divider">--------------------------------</div>
+        <table class="r-table">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th class="r-num">Qty</th>
+              <th class="r-num">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of inv.items; track item.productId) {
+              <tr>
+                <td>{{ item.productName }}</td>
+                <td class="r-num">{{ item.quantity }}</td>
+                <td class="r-num">{{ item.lineTotal | number: '1.2-2' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <div class="r-divider">--------------------------------</div>
+        <div class="r-row"><span>SubTotal:</span><span>{{ inv.subTotal | number: '1.2-2' }}</span></div>
+        @if (inv.discountAmount > 0) {
+          <div class="r-row"><span>Discount:</span><span>-{{ inv.discountAmount | number: '1.2-2' }}</span></div>
+        }
+        @if (inv.taxAmount > 0) {
+          <div class="r-row"><span>VAT/Tax:</span><span>{{ inv.taxAmount | number: '1.2-2' }}</span></div>
+        }
+        <div class="r-row r-bold"><span>TOTAL:</span><span>{{ inv.totalAmount | number: '1.2-2' }}</span></div>
+        <div class="r-divider">--------------------------------</div>
+        @for (p of inv.payments; track $index) {
+          <div class="r-row"><span>{{ p.method }}:</span><span>{{ p.amount | number: '1.2-2' }}</span></div>
+        }
+        <div class="r-row"><span>Change:</span><span>{{ inv.changeAmount | number: '1.2-2' }}</span></div>
+        <div class="r-divider">--------------------------------</div>
+        <div class="r-center r-sub">Thank you for shopping with us!</div>
+      </div>
+
+      <div class="modal-footer no-print">
+        <button type="button" class="btn-secondary" (click)="showReceiptModal.set(false)">New Sale</button>
+        <button type="button" class="btn-primary" (click)="printReceipt()">Print 80mm Receipt</button>
+      </div>
+    </div>
+  </div>
+}
