@@ -28,6 +28,10 @@ public class PosDbContext : DbContext
     public DbSet<SalesInvoice> SalesInvoices => Set<SalesInvoice>();
     public DbSet<SalesInvoiceItem> SalesInvoiceItems => Set<SalesInvoiceItem>();
     public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<CustomerDuePayment> CustomerDuePayments => Set<CustomerDuePayment>();
+    public DbSet<SalesReturn> SalesReturns => Set<SalesReturn>();
+    public DbSet<SalesReturnItem> SalesReturnItems => Set<SalesReturnItem>();
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {

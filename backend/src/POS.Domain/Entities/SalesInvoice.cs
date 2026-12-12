@@ -15,6 +15,9 @@ public class SalesInvoice : BaseEntity
     public Guid CashierUserId { get; set; }
     public User CashierUser { get; set; } = null!;
 
+    public Guid? CustomerId { get; set; }
+    public Customer? Customer { get; set; }
+
     public string? CustomerName { get; set; }
     public string? CustomerPhone { get; set; }
 
@@ -24,6 +27,7 @@ public class SalesInvoice : BaseEntity
     public decimal TaxAmount { get; set; }
     public decimal TotalAmount { get; set; }
     public decimal PaidAmount { get; set; }
+    public decimal DueAmount { get; set; }
     public decimal ChangeAmount { get; set; }
     public string? Notes { get; set; }
 

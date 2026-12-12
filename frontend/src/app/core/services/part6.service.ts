@@ -1,0 +1,66 @@
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+import { environment } from '../../../environments/environment';
+import {
+  CollectDueRequest,
+  CreateSalesReturnRequest,
+  CustomerDto,
+  DashboardSummaryDto,
+  SalesReturnDto,
+  SaveCustomerRequest,
+  ZReportShiftDto,
+} from '../models/part6.models';
+
+@Injectable({ providedIn: 'root' })
+export class Part6Service {
+  private readonly http = inject(HttpClient);
+  private readonly base = environment.apiUrl;
+
+  // Customers & Due Collection
+  getCustomers(activeOnly = false): Observable<CustomerDto[]> {
+    return this.http.get<CustomerDto[]>(`${this.base}/customers`, {
+      params: { activeOnly },
+    });
+  }
+
+  createCustomer(payload: SaveCustomerRequest): Observable<CustomerDto> {
+    return this.http.post<CustomerDto>(`${this.base}/customers`, payload);
+  }
+
+  updateCustomer(id: string, payload: SaveCustomerRequest): Observable<CustomerDto> {
+    return this.http.put<CustomerDto>(`${this.base}/customers/${id}`, payload);
+  }
+
+  collectDue(id: string, payload: CollectDueRequest): Observable<CustomerDto> {
+    return this.http.post<CustomerDto>(`${this.base}/customers/${id}/collect-due`, payload);
+  }
+
+  deleteCustomer(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/customers/${id}`);
+  }
+
+  // Sales Returns
+  getReturns(take = 50): Observable<SalesReturnDto[]> {
+    return this.http.get<SalesReturnDto[]>(`${this.base}/returns`, {
+      params: { take },
+    });
+  }
+
+  createReturn(payload: CreateSalesReturnRequest): Observable<SalesReturnDto> {
+    return this.http.post<SalesReturnDto>(`${this.base}/returns`, payload);
+  }
+
+  // Reports & Dashboard
+  getDashboardSummary(days = 30): Observable<DashboardSummaryDto> {
+    return this.http.get<DashboardSummaryDto>(`${this.base}/reports/summary`, {
+      params: { days },
+    });
+  }
+
+  getZReport(take = 30): Observable<ZReportShiftDto[]> {
+    return this.http.get<ZReportShiftDto[]>(`${this.base}/reports/z-report`, {
+      params: { take },
+    });
+  }
+}

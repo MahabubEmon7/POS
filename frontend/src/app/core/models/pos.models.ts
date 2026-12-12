@@ -37,6 +37,7 @@ export interface CheckoutPaymentRequest {
 }
 
 export interface CheckoutRequest {
+  customerId?: string | null;
   customerName?: string | null;
   customerPhone?: string | null;
   discountAmount: number;

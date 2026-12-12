@@ -34,6 +34,7 @@ public record CheckoutPaymentRequest(
     string? Reference = null);
 
 public record CheckoutRequest(
+    Guid? CustomerId,
     string? CustomerName,
     string? CustomerPhone,
     decimal DiscountAmount,
@@ -71,6 +72,7 @@ public record SalesInvoiceDto(
     decimal TaxAmount,
     decimal TotalAmount,
     decimal PaidAmount,
+    decimal DueAmount,
     decimal ChangeAmount,
     string? Notes,
     IReadOnlyList<SalesInvoiceItemDto> Items,

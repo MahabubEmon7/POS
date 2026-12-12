@@ -69,11 +69,6 @@ public class PosController : ControllerBase
             return BadRequest(new { message = "Item quantity must be greater than zero." });
         }
 
-        if (request.Payments is null || request.Payments.Count == 0)
-        {
-            return BadRequest(new { message = "At least one payment method is required." });
-        }
-
         if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) ||
             !Guid.TryParse(User.FindFirstValue("branchId"), out var branchId))
         {
@@ -87,7 +82,7 @@ public class PosController : ControllerBase
         }
 
         var parsedPayments = new List<Payment>();
-        foreach (var pReq in request.Payments)
+        foreach (var pReq in request.Payments ?? [])
         {
             if (pReq.Amount <= 0)
             {
@@ -107,6 +102,20 @@ public class PosController : ControllerBase
             });
         }
 
+        Customer? customer = null;
+        if (request.CustomerId.HasValue)
+        {
+            customer = await _unitOfWork.Customers.GetByIdAsync(request.CustomerId.Value, cancellationToken);
+            if (customer is null)
+            {
+                return BadRequest(new { message = "Selected customer not found." });
+            }
+        }
+        else if (parsedPayments.Count == 0)
+        {
+            return BadRequest(new { message = "At least one payment method is required for walk-in sales." });
+        }
+
         var barcodesToInvalidate = new List<string>();
         var invoiceNumber = $"INV-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
 
@@ -119,8 +128,9 @@ public class PosController : ControllerBase
                 ShiftId = openShift.Id,
                 BranchId = branchId,
                 CashierUserId = userId,
-                CustomerName = string.IsNullOrWhiteSpace(request.CustomerName) ? "Walk-in Customer" : request.CustomerName.Trim(),
-                CustomerPhone = request.CustomerPhone?.Trim(),
+                CustomerId = customer?.Id,
+                CustomerName = customer?.Name ?? (string.IsNullOrWhiteSpace(request.CustomerName) ? "Walk-in Customer" : request.CustomerName.Trim()),
+                CustomerPhone = customer?.Phone ?? request.CustomerPhone?.Trim(),
                 SoldAtUtc = DateTime.UtcNow,
                 DiscountAmount = Math.Max(0, request.DiscountAmount),
                 Notes = request.Notes?.Trim()
@@ -194,21 +204,38 @@ public class PosController : ControllerBase
             var itemDiscounts = invoice.Items.Sum(i => i.DiscountAmount);
             var grandTotal = Math.Max(0, Math.Round(subTotal - itemDiscounts - invoice.DiscountAmount + totalTax, 2));
             var paidTotal = parsedPayments.Sum(p => p.Amount);
+            var dueAmount = Math.Max(0, Math.Round(grandTotal - paidTotal, 2));
 
-            if (paidTotal < grandTotal)
+            if (dueAmount > 0)
             {
-                await _unitOfWork.RollbackTransactionAsync(cancellationToken);
-                return BadRequest(new
+                if (customer is null)
                 {
-                    message = $"Paid amount ({paidTotal:0.00}) is less than total ({grandTotal:0.00})."
-                });
+                    await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+                    return BadRequest(new
+                    {
+                        message = $"Paid amount ({paidTotal:0.00}) is less than total ({grandTotal:0.00}). Select a customer for due sale."
+                    });
+                }
+
+                if (customer.CreditLimit > 0 && customer.CurrentDue + dueAmount > customer.CreditLimit)
+                {
+                    await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+                    return BadRequest(new
+                    {
+                        message = $"Customer credit limit ({customer.CreditLimit:0.00}) exceeded."
+                    });
+                }
+
+                customer.CurrentDue += dueAmount;
+                _unitOfWork.Customers.Update(customer);
             }
 
             invoice.SubTotal = subTotal;
             invoice.TaxAmount = totalTax;
             invoice.TotalAmount = grandTotal;
             invoice.PaidAmount = paidTotal;
-            invoice.ChangeAmount = Math.Round(paidTotal - grandTotal, 2);
+            invoice.DueAmount = dueAmount;
+            invoice.ChangeAmount = Math.Max(0, Math.Round(paidTotal - grandTotal, 2));
             invoice.Payments = parsedPayments;
 
             await _unitOfWork.Sales.AddAsync(invoice, cancellationToken);
@@ -288,6 +315,7 @@ public class PosController : ControllerBase
         inv.TaxAmount,
         inv.TotalAmount,
         inv.PaidAmount,
+        inv.DueAmount,
         inv.ChangeAmount,
         inv.Notes,
         inv.Items.Select(i => new SalesInvoiceItemDto(

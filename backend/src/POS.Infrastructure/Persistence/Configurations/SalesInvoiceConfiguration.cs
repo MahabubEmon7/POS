@@ -23,7 +23,13 @@ public class SalesInvoiceConfiguration : IEntityTypeConfiguration<SalesInvoice>
         builder.Property(si => si.TaxAmount).HasColumnType("decimal(18,2)");
         builder.Property(si => si.TotalAmount).HasColumnType("decimal(18,2)");
         builder.Property(si => si.PaidAmount).HasColumnType("decimal(18,2)");
+        builder.Property(si => si.DueAmount).HasColumnType("decimal(18,2)");
         builder.Property(si => si.ChangeAmount).HasColumnType("decimal(18,2)");
+
+        builder.HasOne(si => si.Customer)
+            .WithMany()
+            .HasForeignKey(si => si.CustomerId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(si => si.Shift)
             .WithMany(s => s.SalesInvoices)

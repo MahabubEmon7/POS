@@ -36,6 +36,9 @@ public static class DependencyInjection
         services.AddScoped<IStockLedgerRepository, StockLedgerRepository>();
         services.AddScoped<IShiftRepository, ShiftRepository>();
         services.AddScoped<ISalesRepository, SalesRepository>();
+        services.AddScoped<ICustomerRepository, CustomerRepository>();
+        services.AddScoped<ISalesReturnRepository, SalesReturnRepository>();
+        services.AddScoped<IReportRepository, ReportRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
         services.AddScoped<IPasswordHasher, BcryptPasswordHasher>();
