@@ -91,9 +91,16 @@
 
     <!-- Right: Cart & Split Payment -->
     <div class="right-pane">
-      <div class="customer-row" style="grid-template-columns: 1fr;">
+      <div class="customer-row">
+        <input
+          type="text"
+          [(ngModel)]="customerPhone"
+          (keyup.enter)="lookupCustomerByPhone()"
+          (blur)="lookupCustomerByPhone()"
+          placeholder="Customer Phone (auto-detect)"
+        />
         <select [(ngModel)]="selectedCustomerId" style="padding: 0.5rem 0.65rem; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff;">
-          <option value="">Walk-in Customer</option>
+          <option value="">Walk-in / Auto-create by phone</option>
           @for (c of customers(); track c.id) {
             <option [value]="c.id">{{ c.name }} ({{ c.phone || 'No phone' }}) &middot; Pts: {{ c.loyaltyPoints }}</option>
           }
@@ -110,10 +117,9 @@
             </span>
           }
         </div>
-      } @else {
-        <div class="customer-row">
-          <input type="text" [(ngModel)]="customerName" placeholder="Customer Name (Walk-in)" />
-          <input type="text" [(ngModel)]="customerPhone" placeholder="Phone (optional)" />
+      } @else if (customerPhone.trim()) {
+        <div class="customer-row" style="grid-template-columns: 1fr;">
+          <input type="text" [(ngModel)]="customerName" placeholder="New Customer Name (optional)" />
         </div>
       }
 
@@ -365,6 +371,9 @@
 
       <div class="modal-footer no-print">
         <button type="button" class="btn-secondary" (click)="showReceiptModal.set(false)">New Sale</button>
+        @if (inv.customerPhone) {
+          <button type="button" class="btn-secondary" (click)="sendWhatsAppReceipt()">WhatsApp</button>
+        }
         <button type="button" class="btn-secondary" (click)="printSilentEscPos()">ESC/POS + Drawer</button>
         <button type="button" class="btn-primary" (click)="printReceipt()">Print 80mm Receipt</button>
       </div>

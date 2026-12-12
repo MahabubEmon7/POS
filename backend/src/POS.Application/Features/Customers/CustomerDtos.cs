@@ -33,3 +33,19 @@ public record CustomerDuePaymentDto(
     string? Notes,
     string CollectedByName,
     DateTime PaidAtUtc);
+
+public record CustomerInvoiceSummaryDto(
+    Guid InvoiceId,
+    string InvoiceNumber,
+    DateTime SoldAtUtc,
+    decimal TotalAmount,
+    decimal PaidAmount,
+    decimal DueAmount,
+    int ItemCount);
+
+public record CustomerHistoryDto(
+    CustomerDto Customer,
+    int TotalVisits,
+    decimal TotalSpent,
+    bool IsVip,
+    IReadOnlyList<CustomerInvoiceSummaryDto> Invoices);

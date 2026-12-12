@@ -103,6 +103,7 @@ public class PosController : ControllerBase
         }
 
         Customer? customer = null;
+        var autoCreatedCustomer = false;
         if (request.CustomerId.HasValue)
         {
             customer = await _unitOfWork.Customers.GetByIdAsync(request.CustomerId.Value, cancellationToken);
@@ -111,7 +112,25 @@ public class PosController : ControllerBase
                 return BadRequest(new { message = "Selected customer not found." });
             }
         }
-        else if (parsedPayments.Count == 0)
+        else if (!string.IsNullOrWhiteSpace(request.CustomerPhone))
+        {
+            var phone = request.CustomerPhone.Trim();
+            customer = await _unitOfWork.Customers.GetByPhoneAsync(phone, cancellationToken);
+            if (customer is null)
+            {
+                customer = new Customer
+                {
+                    Name = string.IsNullOrWhiteSpace(request.CustomerName)
+                        ? $"Customer {phone}"
+                        : request.CustomerName.Trim(),
+                    Phone = phone,
+                    IsActive = true
+                };
+                autoCreatedCustomer = true;
+            }
+        }
+
+        if (customer is null && parsedPayments.Count == 0)
         {
             return BadRequest(new { message = "At least one payment method is required for walk-in sales." });
         }
@@ -122,6 +141,10 @@ public class PosController : ControllerBase
         await _unitOfWork.BeginTransactionAsync(cancellationToken);
         try
         {
+            if (autoCreatedCustomer && customer is not null)
+            {
+                await _unitOfWork.Customers.AddAsync(customer, cancellationToken);
+            }
             var invoice = new SalesInvoice
             {
                 InvoiceNumber = invoiceNumber,
@@ -286,7 +309,10 @@ public class PosController : ControllerBase
             {
                 loyaltyEarned = Math.Floor(grandTotal / 100m);
                 customer.LoyaltyPoints += loyaltyEarned;
-                _unitOfWork.Customers.Update(customer);
+                if (!autoCreatedCustomer)
+                {
+                    _unitOfWork.Customers.Update(customer);
+                }
             }
 
             invoice.SubTotal = subTotal;

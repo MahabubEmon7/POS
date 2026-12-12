@@ -35,6 +35,66 @@ public class CustomersController : ControllerBase
             .ToList());
     }
 
+    [HttpGet("by-phone/{phone}")]
+    public async Task<ActionResult<CustomerDto>> GetByPhone(
+        string phone,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(phone))
+        {
+            return BadRequest();
+        }
+
+        var customer = await _unitOfWork.Customers.GetByPhoneAsync(phone, cancellationToken);
+        if (customer is null)
+        {
+            return NotFound();
+        }
+
+        return Ok(MapDto(customer));
+    }
+
+    [HttpGet("{id:guid}/history")]
+    public async Task<ActionResult<CustomerHistoryDto>> GetHistory(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var customer = await _unitOfWork.Customers.GetByIdAsync(id, cancellationToken);
+        if (customer is null)
+        {
+            return NotFound();
+        }
+
+        var branchIdStr = User.FindFirstValue("branchId");
+        var allInvoices = Guid.TryParse(branchIdStr, out var branchId)
+            ? await _unitOfWork.Sales.GetRecentByBranchAsync(branchId, 200, cancellationToken)
+            : [];
+
+        var customerInvoices = allInvoices
+            .Where(i => i.CustomerId == id || (!string.IsNullOrWhiteSpace(customer.Phone) && i.CustomerPhone == customer.Phone))
+            .OrderByDescending(i => i.SoldAtUtc)
+            .Select(i => new CustomerInvoiceSummaryDto(
+                i.Id,
+                i.InvoiceNumber,
+                i.SoldAtUtc,
+                i.TotalAmount,
+                i.PaidAmount,
+                i.DueAmount,
+                i.Items.Count))
+            .ToList();
+
+        var totalVisits = customerInvoices.Count;
+        var totalSpent = customerInvoices.Sum(i => i.TotalAmount);
+        var isVip = totalVisits >= 5 || totalSpent >= 20000m;
+
+        return Ok(new CustomerHistoryDto(
+            MapDto(customer),
+            totalVisits,
+            totalSpent,
+            isVip,
+            customerInvoices));
+    }
+
     [HttpGet("{id:guid}/payments")]
     public async Task<ActionResult<IReadOnlyList<CustomerDuePaymentDto>>> GetDuePayments(
         Guid id,

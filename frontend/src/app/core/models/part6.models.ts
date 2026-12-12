@@ -26,6 +26,24 @@ export interface CollectDueRequest {
   notes?: string | null;
 }
 
+export interface CustomerInvoiceSummaryDto {
+  invoiceId: string;
+  invoiceNumber: string;
+  soldAtUtc: string;
+  totalAmount: number;
+  paidAmount: number;
+  dueAmount: number;
+  itemCount: number;
+}
+
+export interface CustomerHistoryDto {
+  customer: CustomerDto;
+  totalVisits: number;
+  totalSpent: number;
+  isVip: boolean;
+  invoices: CustomerInvoiceSummaryDto[];
+}
+
 export interface SalesReturnItemDto {
   productId: string;
   productName: string;

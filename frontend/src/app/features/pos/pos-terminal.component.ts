@@ -497,4 +497,42 @@ export class PosTerminalComponent implements OnInit {
     if (!inv) return;
     await this.thermalPrint.printSilent(inv, true);
   }
+
+  lookupCustomerByPhone(): void {
+    const phone = this.customerPhone.trim();
+    if (!phone) return;
+    this.part6Service.getCustomerByPhone(phone).subscribe({
+      next: (cust) => {
+        this.selectedCustomerId = cust.id;
+        this.customerName = cust.name;
+        if (!this.customers().some((c) => c.id === cust.id)) {
+          this.customers.update((list) => [...list, cust]);
+        }
+      },
+      error: () => {
+        this.selectedCustomerId = '';
+      },
+    });
+  }
+
+  sendWhatsAppReceipt(): void {
+    const inv = this.lastInvoice();
+    if (!inv?.customerPhone) return;
+    let digits = inv.customerPhone.replace(/\D/g, '');
+    if (digits.startsWith('01')) {
+      digits = `88${digits}`;
+    }
+    const text = [
+      `*${inv.branchName} - Receipt*`,
+      `Invoice: ${inv.invoiceNumber}`,
+      `Total: ${inv.totalAmount.toFixed(2)}`,
+      `Paid: ${inv.paidAmount.toFixed(2)}`,
+      inv.loyaltyPointsEarned ? `Loyalty Earned: +${inv.loyaltyPointsEarned} pts` : '',
+      'Thank you for shopping with us!',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    window.open(`https://wa.me/${digits}?text=${encodeURIComponent(text)}`, '_blank');
+  }
 }

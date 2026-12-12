@@ -1,17 +1,17 @@
-import { DecimalPipe } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { DatePipe, DecimalPipe } from '@angular/common';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
-import { CustomerDto } from '../../core/models/part6.models';
+import { CustomerDto, CustomerHistoryDto } from '../../core/models/part6.models';
 import { Part6Service } from '../../core/services/part6.service';
 
 @Component({
   selector: 'app-customers',
-  imports: [ReactiveFormsModule, FormsModule, DecimalPipe],
+  imports: [ReactiveFormsModule, FormsModule, DecimalPipe, DatePipe],
   template: `
     <div class="page-header">
       <div>
-        <h2>Customers &amp; Due (Baki)</h2>
-        <p>Manage registered customers, credit limits, and collect due payments</p>
+        <h2>Customers, Loyalty &amp; History</h2>
+        <p>Search customers by phone or name, view 360&deg; purchase history, and collect due</p>
       </div>
     </div>
 
@@ -58,18 +58,27 @@ import { Part6Service } from '../../core/services/part6.service';
       </div>
 
       <div class="card">
+        <div class="search-wrap">
+          <input
+            type="text"
+            [ngModel]="searchTerm()"
+            (ngModelChange)="searchTerm.set($event)"
+            placeholder="Search by phone number or name..."
+          />
+        </div>
+
         <table>
           <thead>
             <tr>
               <th>Customer</th>
               <th>Phone</th>
-              <th class="num">Credit Limit</th>
+              <th class="num">Points</th>
               <th class="num">Current Due</th>
               <th class="actions">Actions</th>
             </tr>
           </thead>
           <tbody>
-            @for (c of customers(); track c.id) {
+            @for (c of filteredCustomers(); track c.id) {
               <tr>
                 <td>
                   <strong>{{ c.name }}</strong>
@@ -77,14 +86,15 @@ import { Part6Service } from '../../core/services/part6.service';
                     <div class="sub">{{ c.address }}</div>
                   }
                 </td>
-                <td>{{ c.phone || '—' }}</td>
-                <td class="num">{{ c.creditLimit | number: '1.2-2' }}</td>
+                <td class="mono">{{ c.phone || '—' }}</td>
+                <td class="num">{{ c.loyaltyPoints }}</td>
                 <td class="num">
                   <span [class.due-badge]="c.currentDue > 0">
                     {{ c.currentDue | number: '1.2-2' }}
                   </span>
                 </td>
                 <td class="actions">
+                  <button type="button" class="btn-link" (click)="openHistory(c)">History</button>
                   @if (c.currentDue > 0) {
                     <button type="button" class="btn-link" (click)="openCollect(c)">Collect</button>
                   }
@@ -93,12 +103,68 @@ import { Part6Service } from '../../core/services/part6.service';
                 </td>
               </tr>
             } @empty {
-              <tr><td colspan="5" class="empty">No customers yet.</td></tr>
+              <tr><td colspan="5" class="empty">No customers found.</td></tr>
             }
           </tbody>
         </table>
       </div>
     </div>
+
+    <!-- Customer 360 History Modal -->
+    @if (historyData(); as h) {
+      <div class="modal-backdrop">
+        <div class="modal modal-wide">
+          <div class="modal-header">
+            <div style="display: flex; align-items: center; gap: 0.6rem;">
+              <h3>{{ h.customer.name }}</h3>
+              @if (h.isVip) {
+                <span class="vip-badge">VIP</span>
+              }
+            </div>
+            <button type="button" class="close-btn" (click)="historyData.set(null)">&times;</button>
+          </div>
+          <p class="due-info">Phone: <strong class="mono">{{ h.customer.phone || 'N/A' }}</strong></p>
+
+          <div class="stats-grid">
+            <div class="stat"><span>Visits</span><strong>{{ h.totalVisits }}</strong></div>
+            <div class="stat"><span>Total Spent</span><strong>{{ h.totalSpent | number: '1.2-2' }}</strong></div>
+            <div class="stat"><span>Loyalty Pts</span><strong>{{ h.customer.loyaltyPoints }}</strong></div>
+            <div class="stat"><span>Current Due</span><strong>{{ h.customer.currentDue | number: '1.2-2' }}</strong></div>
+          </div>
+
+          <table>
+            <thead>
+              <tr>
+                <th>Invoice #</th>
+                <th>Date</th>
+                <th class="num">Items</th>
+                <th class="num">Total</th>
+                <th class="num">Paid</th>
+                <th class="num">Due</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (inv of h.invoices; track inv.invoiceId) {
+                <tr>
+                  <td class="mono"><strong>{{ inv.invoiceNumber }}</strong></td>
+                  <td>{{ inv.soldAtUtc | date: 'short' }}</td>
+                  <td class="num">{{ inv.itemCount }}</td>
+                  <td class="num"><strong>{{ inv.totalAmount | number: '1.2-2' }}</strong></td>
+                  <td class="num">{{ inv.paidAmount | number: '1.2-2' }}</td>
+                  <td class="num">{{ inv.dueAmount | number: '1.2-2' }}</td>
+                </tr>
+              } @empty {
+                <tr><td colspan="6" class="empty">No purchase history yet.</td></tr>
+              }
+            </tbody>
+          </table>
+
+          <div class="modal-footer">
+            <button type="button" class="btn-secondary" (click)="historyData.set(null)">Close</button>
+          </div>
+        </div>
+      </div>
+    }
 
     @if (collectingCustomer(); as cust) {
       <div class="modal-backdrop">
@@ -139,19 +205,23 @@ import { Part6Service } from '../../core/services/part6.service';
     .page-header { margin-bottom: 1.25rem; h2 { margin: 0; color: #0f172a; } p { margin: 0.2rem 0 0; color: #64748b; font-size: 0.88rem; } }
     .split-layout { display: grid; grid-template-columns: 330px 1fr; gap: 1.25rem; align-items: start; }
     .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.25rem; h3 { margin: 0 0 1rem; font-size: 1rem; } }
+    .search-wrap { margin-bottom: 0.9rem; input { width: 100%; box-sizing: border-box; padding: 0.55rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px; } }
     .field { margin-bottom: 0.85rem; label { display: block; font-size: 0.82rem; font-weight: 600; margin-bottom: 0.3rem; color: #334155; } input, select { width: 100%; box-sizing: border-box; padding: 0.55rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px; } &.check label { display: flex; align-items: center; gap: 0.45rem; } &.check input { width: auto; } }
     .form-actions { display: flex; gap: 0.5rem; }
     .btn-primary { background: #2563eb; color: #fff; border: 0; padding: 0.55rem 1rem; border-radius: 8px; font-weight: 600; cursor: pointer; }
     .btn-secondary { background: #fff; color: #334155; border: 1px solid #cbd5e1; padding: 0.55rem 0.9rem; border-radius: 8px; cursor: pointer; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; th, td { padding: 0.65rem 0.75rem; text-align: left; border-bottom: 1px solid #f1f5f9; } th { color: #475569; font-size: 0.8rem; text-transform: uppercase; } .num { text-align: right; } .actions { text-align: right; } .empty { text-align: center; color: #64748b; padding: 1.5rem; } }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; th, td { padding: 0.65rem 0.75rem; text-align: left; border-bottom: 1px solid #f1f5f9; } th { color: #475569; font-size: 0.8rem; text-transform: uppercase; } .num { text-align: right; } .actions { text-align: right; white-space: nowrap; } .empty { text-align: center; color: #64748b; padding: 1.5rem; } }
     .sub { font-size: 0.78rem; color: #64748b; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
     .due-badge { background: #fef2f2; color: #b91c1c; padding: 0.2rem 0.55rem; border-radius: 999px; font-weight: 700; font-size: 0.82rem; }
+    .vip-badge { background: linear-gradient(135deg, #f59e0b, #d97706); color: #fff; font-size: 0.72rem; font-weight: 800; padding: 0.15rem 0.55rem; border-radius: 999px; }
     .btn-link { border: 0; background: transparent; color: #2563eb; font-weight: 600; cursor: pointer; margin-left: 0.5rem; &.danger { color: #dc2626; } }
     .alert-error { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; padding: 0.65rem 0.9rem; border-radius: 8px; margin-bottom: 1rem; }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); display: grid; place-items: center; padding: 1rem; z-index: 50; }
-    .modal { width: 100%; max-width: 420px; background: #fff; border-radius: 14px; padding: 1.5rem; }
+    .modal { width: 100%; max-width: 420px; background: #fff; border-radius: 14px; padding: 1.5rem; max-height: 90vh; overflow-y: auto; &.modal-wide { max-width: 680px; } }
     .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; h3 { margin: 0; } .close-btn { border: 0; background: transparent; font-size: 1.4rem; cursor: pointer; } }
     .due-info { margin: 0 0 1rem; color: #334155; }
+    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.65rem; margin-bottom: 1rem; .stat { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.65rem; span { display: block; font-size: 0.75rem; color: #64748b; } strong { font-size: 1.05rem; color: #0f172a; } } }
     .modal-footer { display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 1rem; }
   `],
 })
@@ -160,9 +230,22 @@ export class CustomersComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
 
   readonly customers = signal<CustomerDto[]>([]);
+  readonly searchTerm = signal('');
+  readonly filteredCustomers = computed(() => {
+    const q = this.searchTerm().trim().toLowerCase();
+    const list = this.customers();
+    if (!q) return list;
+    return list.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        (c.phone && c.phone.toLowerCase().includes(q))
+    );
+  });
+
   readonly editingId = signal<string | null>(null);
   readonly isSaving = signal(false);
   readonly errorMessage = signal<string | null>(null);
+  readonly historyData = signal<CustomerHistoryDto | null>(null);
 
   readonly collectingCustomer = signal<CustomerDto | null>(null);
   collectAmount = 0;
@@ -185,6 +268,13 @@ export class CustomersComponent implements OnInit {
   load(): void {
     this.part6Service.getCustomers().subscribe({
       next: (list) => this.customers.set(list),
+    });
+  }
+
+  openHistory(c: CustomerDto): void {
+    this.part6Service.getCustomerHistory(c.id).subscribe({
+      next: (data) => this.historyData.set(data),
+      error: () => this.errorMessage.set('Failed to load customer history.'),
     });
   }
 

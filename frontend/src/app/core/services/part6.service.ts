@@ -6,6 +6,7 @@ import {
   CollectDueRequest,
   CreateSalesReturnRequest,
   CustomerDto,
+  CustomerHistoryDto,
   DashboardSummaryDto,
   SalesReturnDto,
   SaveCustomerRequest,
@@ -22,6 +23,16 @@ export class Part6Service {
     return this.http.get<CustomerDto[]>(`${this.base}/customers`, {
       params: { activeOnly },
     });
+  }
+
+  getCustomerByPhone(phone: string): Observable<CustomerDto> {
+    return this.http.get<CustomerDto>(
+      `${this.base}/customers/by-phone/${encodeURIComponent(phone.trim())}`
+    );
+  }
+
+  getCustomerHistory(id: string): Observable<CustomerHistoryDto> {
+    return this.http.get<CustomerHistoryDto>(`${this.base}/customers/${id}/history`);
   }
 
   createCustomer(payload: SaveCustomerRequest): Observable<CustomerDto> {

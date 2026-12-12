@@ -19,6 +19,17 @@ public class CustomerRepository : GenericRepository<Customer>, ICustomerReposito
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<Customer?> GetByPhoneAsync(
+        string phone,
+        CancellationToken cancellationToken = default)
+    {
+        var normalized = phone.Trim();
+        return await DbSet
+            .AsNoTracking()
+            .Where(c => !c.IsDeleted && c.Phone != null)
+            .FirstOrDefaultAsync(c => c.Phone == normalized, cancellationToken);
+    }
+
     public async Task<Customer?> GetByIdWithPaymentsAsync(
         Guid id,
         CancellationToken cancellationToken = default)
